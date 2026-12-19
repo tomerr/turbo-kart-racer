@@ -7,6 +7,7 @@
   const startBtn = document.getElementById("startBtn");
   const restartBtn = document.getElementById("restartBtn");
   const soundBtn = document.getElementById("soundBtn");
+  const musicBtn = document.getElementById("musicBtn");
   const tiltBtn = document.getElementById("tiltBtn");
   const fullscreenBtn = document.getElementById("fullscreenBtn");
   const fsHint = document.getElementById("fsHint");
@@ -74,6 +75,7 @@
       p2: { world: { y, z: (n + 1) * SEGMENT_LENGTH }, camera: {}, screen: {} },
       color: Math.floor(n / RUMBLE_LENGTH) % 2,
       itemBox: null,
+      poop: null,
       boostPad: false,
       scenery: null,
       looped: false,
@@ -127,6 +129,13 @@
         segment.itemBox = { offset: itemOffsets[(i / 58) % itemOffsets.length], takenOnLap: -1 };
       }
       if (i > 120 && i % 145 === 0) segment.boostPad = true;
+      if (i > 90 && i % 47 === 13 && !segment.itemBox && !segment.boostPad) {
+        segment.poop = {
+          offset: [-0.62, -0.28, 0.08, 0.34, 0.66, -0.05][Math.floor(i / 47) % 6],
+          hitOnLap: -1,
+          lastRivalHit: -10
+        };
+      }
       if (i % 9 === 0) {
         segment.scenery = {
           side: i % 18 === 0 ? -1 : 1,
@@ -187,6 +196,13 @@
   let engineOsc = null;
   let engineGain = null;
   let soundOn = false;
+  let musicOn = true;
+  let musicGain = null;
+  let musicFilter = null;
+  let musicTimer = null;
+  let musicStep = 0;
+  let musicNextTime = 0;
+  let noiseBuffer = null;
 
   function resetRace() {
     buildTrack();
@@ -276,12 +292,161 @@
     osc.stop(audioCtx.currentTime + duration);
   }
 
+  function ensureAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      musicFilter = audioCtx.createBiquadFilter();
+      musicFilter.type = "lowpass";
+      musicFilter.frequency.value = 5200;
+      musicGain = audioCtx.createGain();
+      musicGain.gain.value = 0.5;
+      musicFilter.connect(musicGain).connect(audioCtx.destination);
+      const len = audioCtx.sampleRate * 0.5;
+      noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  const midiHz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+
+  function playNote(midi, time, duration, type, volume, destination) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = midiHz(midi);
+    gain.gain.setValueAtTime(0, time);
+    gain.gain.linearRampToValueAtTime(volume, time + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+    osc.connect(gain).connect(destination || musicFilter);
+    osc.start(time);
+    osc.stop(time + duration + 0.05);
+  }
+
+  function playDrum(kind, time) {
+    if (kind === "kick") {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(150, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.12);
+      gain.gain.setValueAtTime(0.55, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+      osc.connect(gain).connect(musicGain);
+      osc.start(time);
+      osc.stop(time + 0.2);
+      return;
+    }
+    const source = audioCtx.createBufferSource();
+    source.buffer = noiseBuffer;
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    if (kind === "snare") {
+      filter.type = "bandpass";
+      filter.frequency.value = 1900;
+      gain.gain.setValueAtTime(0.32, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
+    } else { // hat
+      filter.type = "highpass";
+      filter.frequency.value = 7500;
+      gain.gain.setValueAtTime(0.11, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+    }
+    source.connect(filter).connect(gain).connect(musicGain);
+    source.start(time, Math.random() * 0.2);
+    source.stop(time + 0.18);
+  }
+
+  // A bouncy 140 BPM loop: Am - F - C - G with driving bass,
+  // sparkling arpeggios, a singable lead and four-on-the-floor drums.
+  const CHORDS = [
+    { root: 45, tones: [57, 60, 64] },  // Am
+    { root: 41, tones: [53, 57, 60] },  // F
+    { root: 48, tones: [60, 64, 67] },  // C
+    { root: 43, tones: [55, 59, 62] }   // G
+  ];
+  const LEAD = [
+    69, -1, 72, 76, -1, 74, 72, -1, 69, -1, 67, 69, 72, -1, -1, -1,
+    65, -1, 69, 72, -1, 70, 69, -1, 65, -1, 64, 65, 69, -1, -1, -1,
+    72, -1, 76, 79, -1, 76, 74, -1, 72, -1, 71, 72, 74, -1, -1, -1,
+    74, -1, 71, 74, 79, -1, 76, 74, 71, -1, 69, 71, 74, -1, 76, -1
+  ];
+
+  function scheduleMusicStep(step, time) {
+    const bar = Math.floor(step / 16) % 4;
+    const s16 = step % 16;
+    const chord = CHORDS[bar];
+    const stepDur = 60 / 140 / 4;
+
+    if (s16 % 4 === 0) playDrum("kick", time);
+    if (s16 === 4 || s16 === 12) playDrum("snare", time);
+    if (s16 % 2 === 0) playDrum("hat", time);
+    if (s16 === 14) playDrum("hat", time + stepDur / 2);
+
+    // Driving eighth-note bass, octave pops on the off-beats.
+    if (s16 % 2 === 0) {
+      const octave = s16 % 8 === 6 ? 12 : 0;
+      playNote(chord.root + octave, time, stepDur * 1.7, "triangle", 0.34);
+      playNote(chord.root + octave, time, stepDur * 1.2, "square", 0.07);
+    }
+    // Chord stabs on the "and" of 2 and 4.
+    if (s16 === 6 || s16 === 14) {
+      chord.tones.forEach((tone) => playNote(tone, time, stepDur * 1.6, "sawtooth", 0.045));
+    }
+    // Sparkling arpeggio.
+    const arpTone = chord.tones[[0, 1, 2, 1][s16 % 4]] + 12;
+    playNote(arpTone, time, stepDur * 0.95, "square", 0.055);
+    // Lead melody.
+    const lead = LEAD[step % 64];
+    if (lead > 0) {
+      playNote(lead, time, stepDur * 2.6, "triangle", 0.20);
+      playNote(lead + 12, time, stepDur * 1.8, "sine", 0.05);
+    }
+  }
+
+  function startMusic() {
+    if (!musicOn || musicTimer) return;
+    ensureAudio();
+    musicStep = 0;
+    musicNextTime = audioCtx.currentTime + 0.06;
+    const tick = () => {
+      const stepDur = 60 / 140 / 4;
+      while (musicNextTime < audioCtx.currentTime + 0.14) {
+        scheduleMusicStep(musicStep, musicNextTime);
+        musicStep += 1;
+        musicNextTime += stepDur;
+      }
+      // Open the filter up as the race heats up.
+      const target = state === "racing" ? 3800 + (speed / MAX_SPEED) * 5200 : 2600;
+      musicFilter.frequency.setTargetAtTime(target, audioCtx.currentTime, 0.25);
+      musicGain.gain.setTargetAtTime(state === "paused" ? 0.16 : 0.5, audioCtx.currentTime, 0.2);
+    };
+    tick();
+    musicTimer = setInterval(tick, 40);
+    if (musicTimer && musicTimer.unref) musicTimer.unref();
+  }
+
+  function stopMusic() {
+    if (musicTimer) clearInterval(musicTimer);
+    musicTimer = null;
+  }
+
+  function setMusic(on) {
+    musicOn = on;
+    musicBtn.textContent = on ? "🎵 Music on" : "🎵 Music off";
+    musicBtn.setAttribute("aria-pressed", String(on));
+    if (on) startMusic();
+    else stopMusic();
+  }
+
   function setSound(on) {
     soundOn = on;
     soundBtn.textContent = on ? "🔊 Sound on" : "🔇 Sound off";
     soundBtn.setAttribute("aria-pressed", String(on));
-    if (on && !audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (on) ensureAudio();
+    if (on && !engineOsc) {
       engineOsc = audioCtx.createOscillator();
       engineGain = audioCtx.createGain();
       engineOsc.type = "sawtooth";
@@ -356,6 +521,13 @@
       rival.progress += rival.speed * dt;
       rival.wobble += dt * 0.9;
       rival.offset = clamp(rival.baseOffset + Math.sin(rival.wobble) * 0.28 - segment.curve * 0.035, -0.85, 0.85);
+
+      if (segment.poop && Math.abs(rival.offset - segment.poop.offset) < 0.4
+          && raceTime - segment.poop.lastRivalHit > 6 && rival.slowTimer <= 0) {
+        segment.poop.lastRivalHit = raceTime;
+        rival.slowTimer = 2.1;
+        showMessage(`💩 ${rival.name} drove through poop!`, 1.6);
+      }
 
       oilSlicks.forEach((oil) => {
         if (oil.owner !== rival.name && Math.abs(rival.progress - oil.progress) < SEGMENT_LENGTH * 0.7 && Math.abs(rival.offset - oil.offset) < 0.45 && rival.slowTimer <= 0) {
@@ -515,6 +687,27 @@
       showMessage("Boost pad!", 1.2);
       beep(880, 0.2, "sawtooth", 0.06);
     }
+
+    // Poop piles: avoid them!
+    [segment, segments[(segment.index + segments.length - 1) % segments.length]].forEach((seg) => {
+      if (!seg.poop || seg.poop.hitOnLap === lap) return;
+      if (Math.abs(playerX - seg.poop.offset) >= 0.42) return;
+      seg.poop.hitOnLap = lap;
+      spawnParticles(WIDTH / 2, HEIGHT - HEIGHT * 0.06, 26,
+        { color: "rgba(122,82,40,.85)", size: HEIGHT * 0.013, spread: 420, rise: 260 });
+      if (shieldTimer > 0) {
+        showMessage("💩 Shield blocked the poop!", 1.6);
+        buzz(30);
+      } else if (spinTimer <= 0) {
+        spinTimer = 1.15;
+        speed *= 0.45;
+        shake = 1;
+        showMessage("💩 POOP! You spun out!", 2);
+        buzz([60, 40, 90]);
+        beep(140, 0.3, "square", 0.08);
+        setTimeout(() => beep(90, 0.35, "sawtooth", 0.07), 110);
+      }
+    });
 
     // Oil slicks.
     oilSlicks.forEach((oil) => {
@@ -1109,6 +1302,86 @@
     ctx.restore();
   }
 
+  function drawPoop(segment) {
+    if (!segment.poop) return;
+    const p = segment.p1.screen;
+    const size = clamp(p.w * 0.30, 0, HEIGHT * 0.13);
+    if (size < 4) return;
+    const x = p.x + segment.poop.offset * p.w;
+    const y = p.y;
+    const squashed = segment.poop.hitOnLap === lap;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, WIDTH, segment.clip + 4);
+    ctx.clip();
+
+    // Shadow + splat ring
+    ctx.fillStyle = "rgba(40,26,10,.35)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, size * (squashed ? 0.95 : 0.72), size * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Classic swirl: stacked glossy coils.
+    const squashY = squashed ? 0.38 : 1;
+    const coils = [
+      [0, -0.16, 0.62, 0.30, "#6f4520"],
+      [-0.05, -0.42, 0.48, 0.26, "#7d5127"],
+      [0.04, -0.66, 0.34, 0.22, "#8a5a2e"],
+      [-0.02, -0.86, 0.20, 0.17, "#96662f"]
+    ];
+    coils.forEach(([ox, oy, rx, ry, color]) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x + size * ox, y + size * oy * squashY, size * rx, size * ry * squashY, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,220,170,.35)";
+      ctx.beginPath();
+      ctx.ellipse(x + size * (ox - rx * 0.35), y + size * (oy - ry * 0.45) * squashY,
+        size * rx * 0.38, size * ry * 0.34 * squashY, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    if (!squashed) {
+      // Curly tip
+      ctx.strokeStyle = "#96662f";
+      ctx.lineWidth = Math.max(2, size * 0.11);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - size * 0.02, y - size * 0.98);
+      ctx.quadraticCurveTo(x + size * 0.22, y - size * 1.22, x + size * 0.34, y - size * 1.08);
+      ctx.stroke();
+
+      // Stink lines + orbiting flies when close enough to smell it.
+      if (size > HEIGHT * 0.035) {
+        ctx.strokeStyle = "rgba(120,190,90,.75)";
+        ctx.lineWidth = Math.max(1.5, size * 0.045);
+        [-0.34, 0, 0.34].forEach((ox, i) => {
+          const wobble = Math.sin(raceTime * 5 + segment.index + i * 2) * size * 0.07;
+          ctx.beginPath();
+          ctx.moveTo(x + size * ox, y - size * 1.05);
+          ctx.quadraticCurveTo(x + size * ox + wobble, y - size * 1.3,
+            x + size * ox - wobble, y - size * 1.52);
+          ctx.stroke();
+        });
+        ctx.fillStyle = "#22252e";
+        for (let i = 0; i < 3; i++) {
+          const a = raceTime * (5 + i) + i * 2.1 + segment.index;
+          const fx = x + Math.cos(a) * size * 0.55;
+          const fy = y - size * 1.18 + Math.sin(a * 1.7) * size * 0.16;
+          ctx.beginPath();
+          ctx.arc(fx, fy, Math.max(1.4, size * 0.045), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,.65)";
+          ctx.beginPath();
+          ctx.ellipse(fx - size * 0.05, fy - size * 0.05, size * 0.055, size * 0.03, -0.6, 0, Math.PI * 2);
+          ctx.ellipse(fx + size * 0.05, fy - size * 0.05, size * 0.055, size * 0.03, 0.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#22252e";
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   function drawOil(segment) {
     oilSlicks.forEach((oil) => {
       const oilSegment = findSegment(oil.progress);
@@ -1170,6 +1443,7 @@
     for (let n = visible.length - 1; n >= 0; n--) {
       const segment = visible[n];
       drawScenery(segment);
+      drawPoop(segment);
       drawOil(segment);
       drawItemBox(segment);
 
@@ -1490,6 +1764,7 @@
 
   function startRace() {
     goImmersive();
+    if (musicOn) startMusic();
     if (isTouch && !tiltOn && !tiltPermissionAsked) {
       tiltPermissionAsked = true;
       enableTilt();
@@ -1695,7 +1970,7 @@
       sessionStorage.setItem("kart-sw-reloaded", "1");
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js?v=4")
+    navigator.serviceWorker.register("sw.js?v=5")
       .then((registration) => registration.update())
       .catch(() => {});
   }
@@ -1707,6 +1982,7 @@
   startBtn.addEventListener("click", startRace);
   restartBtn.addEventListener("click", startRace);
   soundBtn.addEventListener("click", () => setSound(!soundOn));
+  musicBtn.addEventListener("click", () => setMusic(!musicOn));
 
   resizeCanvas();
   resetRace();

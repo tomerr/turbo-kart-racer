@@ -46,7 +46,10 @@ works offline after the first visit.
 - Drift boosts: hold a drift, then release for a mini or super boost
 - Item boxes with Turbo, Shield, Rocket, and Oil Slick
 - Boost pads, off-road slowdown, rival collisions, and spin-outs
-- Optional engine and effects sound using the Web Audio API
+- 💩 Poop piles on the track (complete with stink lines and flies) — hit one and you spin out; rivals slip on them too
+- Original procedural racing music (140 BPM, generated live with the Web
+  Audio API — no audio files) that opens up as you go faster, plus optional
+  engine and effects sound
 - Rich scenery: layered mountains and hills, pine forests, billboards, lamp
   posts, gravel shoulders, tyre-polished asphalt, drift smoke, dust, boost
   flames, speed streaks, and a camera vignette that widens with speed
