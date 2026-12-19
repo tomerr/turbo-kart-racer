@@ -1,0 +1,19 @@
+{
+  "name": "Turbo Kart Racer",
+  "short_name": "Turbo Kart",
+  "description": "Drift, boost, grab items, and beat seven rivals over three laps.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1026",
+  "theme_color": "#0b1026",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

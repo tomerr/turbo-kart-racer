@@ -30,7 +30,11 @@ Then visit <http://localhost:8000>.
 | Use item | `Space` |
 | Pause | `P` or `Esc` |
 
-Touch controls appear automatically on smaller screens.
+On mobile it plays full-screen in landscape with big thumb controls: steering
+arrows (or slide your thumb on the track, or enable tilt steering), GAS and
+BRAKE pedals, and DRIFT / ITEM buttons — with haptic feedback on bumps, boosts,
+and spin-outs. Add it to your home screen to install it as an app; it also
+works offline after the first visit.
 
 ## Features
 
@@ -41,7 +45,12 @@ Touch controls appear automatically on smaller screens.
 - Item boxes with Turbo, Shield, Rocket, and Oil Slick
 - Boost pads, off-road slowdown, rival collisions, and spin-outs
 - Optional engine and effects sound using the Web Audio API
-- Responsive layout with touch controls
+- Rich scenery: layered mountains and hills, pine forests, billboards, lamp
+  posts, gravel shoulders, tyre-polished asphalt, drift smoke, dust, boost
+  flames, speed streaks, and a camera vignette that widens with speed
+- Mobile-native: full-screen landscape play, safe-area aware touch pedals,
+  slide/tilt steering, haptics, installable PWA with offline support
+- Crisp on retina displays with resolution-aware rendering
 
 ## Tech
 

@@ -2,56 +2,71 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Turbo Kart Racer</title>
   <meta name="description" content="A fast, colorful kart-style racing game in the browser. Drift, boost, grab items, and beat seven rivals over three laps.">
+  <meta name="theme-color" content="#0b1026">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Turbo Kart">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="shell">
     <header class="topbar">
-      <div>
+      <div class="title-block">
         <h1>🏎️ Turbo Kart Racer</h1>
         <p>Drift the corners. Grab the boosts. Beat seven rivals over 3 laps.</p>
       </div>
       <div class="top-actions">
+        <button id="installBtn" type="button" hidden>⬇ Install app</button>
+        <button id="tiltBtn" type="button" aria-pressed="false">📱 Tilt steering</button>
         <button id="soundBtn" type="button" aria-pressed="false">🔇 Sound off</button>
         <button id="restartBtn" type="button">↻ Restart</button>
       </div>
     </header>
 
-    <section class="game-wrap" aria-label="Turbo Kart Racer game">
-      <canvas id="game" width="960" height="600"></canvas>
+    <section class="game-wrap" id="gameWrap" aria-label="Turbo Kart Racer game">
+      <canvas id="game" width="960" height="600" tabindex="0"></canvas>
+
+      <div id="rotateHint" class="rotate-hint" hidden>↻ Rotate your phone for the full race view</div>
 
       <div id="overlay" class="overlay">
         <div class="card">
           <div class="badge">3 LAPS · 8 RACERS · ITEMS ON</div>
           <h2>Ready to race?</h2>
-          <p>Use the arrow keys or WASD. Hold <strong>Shift</strong> while steering to drift, then release for a mini-boost. Press <strong>Space</strong> to use an item.</p>
+          <p class="desktop-help">Use the arrow keys or WASD. Hold <strong>Shift</strong> while steering to drift, then release for a mini-boost. Press <strong>Space</strong> to use an item.</p>
+          <p class="mobile-help">Hold <strong>GAS</strong> to drive, steer with the arrows or by sliding your thumb, and hold <strong>DRIFT</strong> through corners to charge a boost.</p>
           <button id="startBtn" type="button" class="primary">Start race</button>
-          <p class="small">Touch controls appear on smaller screens.</p>
+          <p class="small">Best in landscape. Add it to your home screen to play like an app.</p>
         </div>
       </div>
 
       <div class="touch-controls" aria-label="Touch controls">
         <div class="touch-left">
-          <button data-key="left" type="button" aria-label="Steer left">◀</button>
-          <button data-key="right" type="button" aria-label="Steer right">▶</button>
+          <button data-key="left" class="steer-btn" type="button" aria-label="Steer left">◀</button>
+          <button data-key="right" class="steer-btn" type="button" aria-label="Steer right">▶</button>
         </div>
         <div class="touch-right">
-          <button data-key="item" type="button" aria-label="Use item">★</button>
-          <button data-key="drift" type="button" aria-label="Drift">DRIFT</button>
-          <button data-key="down" type="button" aria-label="Brake">▼</button>
-          <button data-key="up" type="button" aria-label="Accelerate">▲</button>
+          <div class="touch-stack">
+            <button data-key="item" class="item-btn" type="button" aria-label="Use item">★<span>ITEM</span></button>
+            <button data-key="drift" class="drift-btn" type="button" aria-label="Drift">DRIFT</button>
+          </div>
+          <button data-key="down" class="pedal brake" type="button" aria-label="Brake">BRAKE</button>
+          <button data-key="up" class="pedal gas" type="button" aria-label="Accelerate">GAS</button>
         </div>
       </div>
     </section>
 
     <section class="howto">
-      <div><strong>Steer</strong><span>← → or A / D</span></div>
-      <div><strong>Accelerate / brake</strong><span>↑ ↓ or W / S</span></div>
+      <div><strong>Steer</strong><span>← → or A / D · tilt · thumb slide</span></div>
+      <div><strong>Accelerate / brake</strong><span>↑ ↓ or W / S · pedals</span></div>
       <div><strong>Drift</strong><span>Hold Shift in a turn</span></div>
-      <div><strong>Item</strong><span>Space</span></div>
+      <div><strong>Item</strong><span>Space · ★ button</span></div>
       <div><strong>Pause</strong><span>P or Esc</span></div>
     </section>
   </main>
