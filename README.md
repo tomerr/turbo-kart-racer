@@ -31,7 +31,9 @@ Then visit <http://localhost:8000>.
 | Pause | `P` or `Esc` |
 
 On mobile it plays full-screen in landscape with big thumb controls: steering
-arrows (or slide your thumb on the track, or enable tilt steering), GAS and
+arrows (or slide your thumb on the track, or tilt the phone like a
+steering wheel — accelerometer steering turns on when the race starts; tap
+the Tilt button to recalibrate), GAS and
 BRAKE pedals, and DRIFT / ITEM buttons — with haptic feedback on bumps, boosts,
 and spin-outs. Add it to your home screen to install it as an app; it also
 works offline after the first visit.

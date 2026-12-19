@@ -171,6 +171,10 @@
   let steerAnalog = 0;
   let tiltSteer = 0;
   let tiltOn = false;
+  let tiltNeutral = 0;
+  let tiltCalibrateUntil = 0;
+  let tiltPermissionAsked = false;
+  let tiltMotionSeen = false;
   let particles = [];
   let braking = false;
   let skyOffset = 0;
@@ -1359,6 +1363,26 @@
     ctx.lineWidth = 3;
     ctx.stroke();
 
+    if (tiltOn && state === "racing") {
+      const barW2 = 190;
+      const barX2 = WIDTH / 2 - barW2 / 2;
+      const barY2 = HEIGHT - 34;
+      pill(barX2 - 12, barY2 - 13, barW2 + 24, 30);
+      ctx.fillStyle = "rgba(255,255,255,.25)";
+      roundedRect(barX2, barY2, barW2, 5, 999);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(WIDTH / 2 - 1, barY2 - 4, 2, 13);
+      const knobX = WIDTH / 2 + tiltSteer * (barW2 / 2 - 8);
+      ctx.fillStyle = "#ffd23f";
+      ctx.beginPath();
+      ctx.arc(knobX, barY2 + 2.5, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.4)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     if (driftCharge > 0.25 && state === "racing") {
       ctx.textAlign = "center";
       ctx.font = "1000 24px system-ui";
@@ -1417,6 +1441,12 @@
 
   function startRace() {
     goImmersive();
+    if (isTouch && !tiltOn && !tiltPermissionAsked) {
+      tiltPermissionAsked = true;
+      enableTilt();
+    } else if (tiltOn) {
+      tiltCalibrateUntil = performance.now() + 650;
+    }
     resetRace();
     overlay.classList.add("hidden");
     state = "countdown";
@@ -1507,33 +1537,91 @@
     if (event.target === canvas) event.preventDefault();
   }, { passive: false });
 
-  // Tilt steering (asks permission on iOS).
-  function onTilt(event) {
-    const landscape = window.innerWidth > window.innerHeight;
-    const raw = landscape ? event.beta : event.gamma;
-    if (raw === null || raw === undefined) return;
-    const sign = landscape && screen.orientation && screen.orientation.angle === 270 ? -1 : 1;
-    tiltSteer = clamp(((raw || 0) * sign) / 22, -1, 1);
-    if (Math.abs(tiltSteer) < 0.12) tiltSteer = 0;
+  // Tilt steering from the accelerometer: tilt the phone left/right
+  // like a steering wheel. Gravity is projected onto the screen's
+  // horizontal axis, so it works in portrait and both landscapes.
+  function tiltRawFromGravity(gx, gy) {
+    const angle = (screen.orientation && screen.orientation.angle) || 0;
+    let component;
+    if (angle === 90) component = -gy;
+    else if (angle === 270 || angle === -90) component = gy;
+    else if (angle === 180) component = -gx;
+    else component = gx;
+    return clamp(component / 9.81, -1, 1);
   }
+
+  function applyTilt(raw) {
+    if (performance.now() < tiltCalibrateUntil) {
+      // Average the held position as "straight ahead".
+      tiltNeutral = lerp(tiltNeutral, raw, 0.18);
+      tiltSteer = 0;
+      return;
+    }
+    const adjusted = (raw - tiltNeutral) / 0.42; // ~25 degrees = full lock
+    tiltSteer = Math.abs(adjusted) < 0.07 ? 0 : clamp(adjusted, -1, 1);
+  }
+
+  function onDeviceMotion(event) {
+    const g = event.accelerationIncludingGravity;
+    if (!g || g.x === null) return;
+    tiltMotionSeen = true;
+    applyTilt(tiltRawFromGravity(g.x, g.y));
+  }
+
+  function onDeviceOrientation(event) {
+    // Fallback where devicemotion gravity is unavailable.
+    if (tiltMotionSeen || event.beta === null || event.gamma === null) return;
+    const angle = (screen.orientation && screen.orientation.angle) || 0;
+    let degrees;
+    if (angle === 90) degrees = -event.beta;
+    else if (angle === 270 || angle === -90) degrees = event.beta;
+    else if (angle === 180) degrees = -event.gamma;
+    else degrees = event.gamma;
+    applyTilt(clamp(Math.sin(degrees * Math.PI / 180), -1, 1));
+  }
+
+  async function enableTilt() {
+    if (tiltOn) return true;
+    // iOS requires a permission prompt from a user gesture.
+    for (const EventType of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) {
+      if (EventType && typeof EventType.requestPermission === "function") {
+        try {
+          const result = await EventType.requestPermission();
+          if (result !== "granted") return false;
+        } catch (e) { return false; }
+        break;
+      }
+    }
+    tiltOn = true;
+    tiltNeutral = 0;
+    tiltCalibrateUntil = performance.now() + 650;
+    window.addEventListener("devicemotion", onDeviceMotion);
+    window.addEventListener("deviceorientation", onDeviceOrientation);
+    tiltBtn.setAttribute("aria-pressed", "true");
+    tiltBtn.textContent = "📱 Tilt on";
+    showMessage("Tilt steering on — hold steady…", 1.8);
+    buzz(20);
+    return true;
+  }
+
+  function disableTilt() {
+    tiltOn = false;
+    tiltSteer = 0;
+    window.removeEventListener("devicemotion", onDeviceMotion);
+    window.removeEventListener("deviceorientation", onDeviceOrientation);
+    tiltBtn.setAttribute("aria-pressed", "false");
+    tiltBtn.textContent = "📱 Tilt steering";
+  }
+
   tiltBtn.addEventListener("click", async () => {
     if (tiltOn) {
-      tiltOn = false;
-      tiltSteer = 0;
-      window.removeEventListener("deviceorientation", onTilt);
-    } else {
-      if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
-        try {
-          const result = await DeviceOrientationEvent.requestPermission();
-          if (result !== "granted") return;
-        } catch (e) { return; }
-      }
-      tiltOn = true;
-      window.addEventListener("deviceorientation", onTilt);
-      buzz(20);
+      // Tap again to recalibrate to however you're holding the phone now.
+      tiltCalibrateUntil = performance.now() + 650;
+      showMessage("Recalibrating tilt — hold steady…", 1.4);
+      buzz(15);
+    } else if (!(await enableTilt())) {
+      showMessage("Motion permission denied — touch steering still works", 2.6);
     }
-    tiltBtn.setAttribute("aria-pressed", String(tiltOn));
-    tiltBtn.textContent = tiltOn ? "📱 Tilt on" : "📱 Tilt steering";
   });
 
   // Install prompt (Android / desktop Chrome) + offline support.
