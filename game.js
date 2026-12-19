@@ -1688,7 +1688,16 @@
     installBtn.hidden = true;
   });
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    let reloadingForUpdate = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloadingForUpdate || sessionStorage.getItem("kart-sw-reloaded")) return;
+      reloadingForUpdate = true;
+      sessionStorage.setItem("kart-sw-reloaded", "1");
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js?v=4")
+      .then((registration) => registration.update())
+      .catch(() => {});
   }
 
   document.addEventListener("visibilitychange", () => {
