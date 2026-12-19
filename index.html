@@ -4,32 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Turbo Kart Racer</title>
-  <meta name="description" content="A fast, colorful kart-style racing game in the browser. Drift, boost, grab items, and beat seven rivals over three laps.">
+  <meta name="description" content="A fast, colorful kart-style racing game in the browser. Drift, boost, grab items, and beat eleven rivals over three laps.">
   <meta http-equiv="Cache-Control" content="no-cache">
   <meta name="theme-color" content="#0b1026">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Turbo Kart">
-  <link rel="manifest" href="manifest.json?v=5">
+  <link rel="manifest" href="manifest.json?v=6">
   <link rel="icon" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <main class="shell">
     <header class="topbar">
       <div class="title-block">
         <h1>🏎️ Turbo Kart Racer</h1>
-        <p>Drift the corners. Grab the boosts. Beat seven rivals over 3 laps.</p>
-      </div>
-      <div class="top-actions">
-        <button id="installBtn" type="button" hidden>⬇ Install app</button>
-        <button id="fullscreenBtn" type="button">⛶ Full screen</button>
-        <button id="tiltBtn" type="button" aria-pressed="false">📱 Tilt steering</button>
-        <button id="musicBtn" type="button" aria-pressed="true">🎵 Music on</button>
-        <button id="soundBtn" type="button" aria-pressed="false">🔇 Sound off</button>
-        <button id="restartBtn" type="button">↻ Restart</button>
+        <p>Drift the corners. Grab the boosts. Beat eleven rivals over 3 laps.</p>
       </div>
     </header>
 
@@ -40,27 +32,29 @@
 
       <div id="overlay" class="overlay">
         <div class="card">
-          <div class="badge">3 LAPS · 8 RACERS · ITEMS ON</div>
+          <div class="badge">3 LAPS · 12 RACERS · ITEMS ON</div>
           <h2>Ready to race?</h2>
           <p class="desktop-help">Use the arrow keys or WASD. Hold <strong>Shift</strong> while steering to drift, then release for a mini-boost. Press <strong>Space</strong> to use an item.</p>
-          <p class="mobile-help">Hold <strong>GAS</strong> to drive, steer with the arrows or by sliding your thumb, and hold <strong>DRIFT</strong> through corners to charge a boost.</p>
+          <p class="mobile-help">No buttons: <strong>tilt</strong> to steer (the kart drives itself), <strong>hold left</strong> to brake, <strong>hold right</strong> to drift, <strong>tap</strong> to use an item, tap the top to pause. Dodge the poop!</p>
           <button id="startBtn" type="button" class="primary">Start race</button>
           <p class="small" id="fsHint">Best in landscape. Tap Full screen, or add it to your home screen to play like an app.</p>
         </div>
       </div>
 
-      <div class="touch-controls" aria-label="Touch controls">
-        <div class="touch-left">
-          <button data-key="left" class="steer-btn" type="button" aria-label="Steer left">◀</button>
-          <button data-key="right" class="steer-btn" type="button" aria-label="Steer right">▶</button>
-        </div>
-        <div class="touch-right">
-          <div class="touch-stack">
-            <button data-key="item" class="item-btn" type="button" aria-label="Use item">★<span>ITEM</span></button>
-            <button data-key="drift" class="drift-btn" type="button" aria-label="Drift">DRIFT</button>
+
+      <div id="pauseMenu" class="overlay hidden">
+        <div class="card">
+          <div class="badge">PAUSED</div>
+          <h2>Take a breath</h2>
+          <div class="menu-buttons">
+            <button id="resumeBtn" type="button" class="primary">Resume race</button>
+            <button id="musicBtn" type="button" aria-pressed="true">🎵 Music on</button>
+            <button id="soundBtn" type="button" aria-pressed="false">🔇 Sound off</button>
+            <button id="tiltBtn" type="button" aria-pressed="false">📱 Tilt steering</button>
+            <button id="fullscreenBtn" type="button">⛶ Full screen</button>
+            <button id="installBtn" type="button" hidden>⬇ Install app</button>
+            <button id="restartBtn" type="button">↻ Restart race</button>
           </div>
-          <button data-key="down" class="pedal brake" type="button" aria-label="Brake">BRAKE</button>
-          <button data-key="up" class="pedal gas" type="button" aria-label="Accelerate">GAS</button>
         </div>
       </div>
     </section>
@@ -73,6 +67,6 @@
       <div><strong>Pause</strong><span>P or Esc</span></div>
     </section>
   </main>
-  <script src="game.js?v=5"></script>
+  <script src="game.js?v=6"></script>
 </body>
 </html>

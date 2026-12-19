@@ -1,6 +1,6 @@
 # Turbo Kart Racer
 
-A fast, colorful kart-style racing game that runs entirely in the browser. Drift through corners, hit boost pads, grab item boxes, and beat seven AI rivals over three laps.
+A fast, colorful kart-style racing game that runs entirely in the browser. Drift through corners, hit boost pads, grab item boxes, and beat eleven AI rivals over three laps.
 
 ![Turbo Kart Racer](https://img.shields.io/badge/play-in%20your%20browser-ffd23f)
 
@@ -30,24 +30,24 @@ Then visit <http://localhost:8000>.
 | Use item | `Space` |
 | Pause | `P` or `Esc` |
 
-On mobile it plays full-screen in landscape with big thumb controls: steering
-arrows (or slide your thumb on the track, or tilt the phone like a
-steering wheel — accelerometer steering turns on when the race starts; tap
-the Tilt button to recalibrate), GAS and
-BRAKE pedals, and DRIFT / ITEM buttons — with haptic feedback on bumps, boosts,
-and spin-outs. Add it to your home screen to install it as an app; it also
+On mobile there are no buttons while racing: tilt the phone like a steering
+wheel (accelerometer steering turns on when the race starts) or slide your
+thumb to steer, the kart accelerates by itself, hold the left side to brake,
+hold the right side to drift, tap to use an item, and tap the top of the
+screen for the pause menu (music, sound, tilt, full screen, restart). Haptic
+feedback fires on bumps, boosts, and spin-outs. Add it to your home screen to install it as an app; it also
 works offline after the first visit.
 
 ## Features
 
 - Pseudo-3D track with hills, sweeping corners, S-bends, and a chequered start/finish
-- Seven AI rivals with rubber-band racing and individual driving styles
+- Eleven AI rivals with rubber-band racing and individual driving styles
 - Three-lap races with live position, lap timing, best lap, speedometer, and race-progress bar
 - Drift boosts: hold a drift, then release for a mini or super boost
 - Item boxes with Turbo, Shield, Rocket, and Oil Slick
 - Boost pads, off-road slowdown, rival collisions, and spin-outs
-- 💩 Poop piles on the track (complete with stink lines and flies) — hit one and you spin out; rivals slip on them too
-- Original procedural racing music (140 BPM, generated live with the Web
+- 💩 Poop piles on the track (complete with stink lines and flies) — hit one and you spin out while poop washes over your screen with a wet squish; rivals slip on them too
+- Original procedural racing music (145 BPM earworm hook, generated live with the Web
   Audio API — no audio files) that opens up as you go faster, plus optional
   engine and effects sound
 - Rich scenery: layered mountains and hills, pine forests, billboards, lamp

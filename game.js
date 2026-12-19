@@ -11,6 +11,8 @@
   const tiltBtn = document.getElementById("tiltBtn");
   const fullscreenBtn = document.getElementById("fullscreenBtn");
   const fsHint = document.getElementById("fsHint");
+  const pauseMenu = document.getElementById("pauseMenu");
+  const resumeBtn = document.getElementById("resumeBtn");
   const installBtn = document.getElementById("installBtn");
   const gameWrap = document.getElementById("gameWrap");
   const rotateHint = document.getElementById("rotateHint");
@@ -129,9 +131,9 @@
         segment.itemBox = { offset: itemOffsets[(i / 58) % itemOffsets.length], takenOnLap: -1 };
       }
       if (i > 120 && i % 145 === 0) segment.boostPad = true;
-      if (i > 90 && i % 47 === 13 && !segment.itemBox && !segment.boostPad) {
+      if (i > 90 && i % 97 === 13 && !segment.itemBox && !segment.boostPad) {
         segment.poop = {
-          offset: [-0.62, -0.28, 0.08, 0.34, 0.66, -0.05][Math.floor(i / 47) % 6],
+          offset: [-0.62, -0.28, 0.08, 0.34, 0.66, -0.05][Math.floor(i / 97) % 6],
           hitOnLap: -1,
           lastRivalHit: -10
         };
@@ -153,7 +155,11 @@
     { name: "Vega", color: "#9b5de5", skill: 0.91 },
     { name: "Rocco", color: "#f15bb5", skill: 0.895 },
     { name: "Mina", color: "#00bbf9", skill: 0.88 },
-    { name: "Turbo", color: "#fb8500", skill: 0.865 }
+    { name: "Turbo", color: "#fb8500", skill: 0.865 },
+    { name: "Zara", color: "#2ec4b6", skill: 0.935 },
+    { name: "Kiko", color: "#e0aaff", skill: 0.905 },
+    { name: "Blaze", color: "#ef476f", skill: 0.885 },
+    { name: "Ivy", color: "#8ac926", skill: 0.855 }
   ];
 
   const keys = { left: false, right: false, up: false, down: false, drift: false };
@@ -187,6 +193,8 @@
   let tiltPermissionAsked = false;
   let tiltMotionSeen = false;
   let particles = [];
+  let splatTimer = 0;
+  let splatBlobs = [];
   let braking = false;
   let skyOffset = 0;
   let hillOffset = 0;
@@ -199,6 +207,7 @@
   let musicOn = true;
   let musicGain = null;
   let musicFilter = null;
+  let duckGain = null;
   let musicTimer = null;
   let musicStep = 0;
   let musicNextTime = 0;
@@ -226,13 +235,15 @@
     messageTimer = 0;
     oilSlicks = [];
     particles = [];
+    splatTimer = 0;
+    splatBlobs = [];
     steerSmooth = 0;
     finishedPosition = null;
     rivals = rivalDefs.map((def, i) => ({
       ...def,
       progress: (i + 2) * SEGMENT_LENGTH * 2.2,
-      offset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0][i],
-      baseOffset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0][i],
+      offset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0, -0.4, 0.4, -0.62, 0.62][i],
+      baseOffset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0, -0.4, 0.4, -0.62, 0.62][i],
       speed: 0,
       slowTimer: 0,
       finishedAt: null,
@@ -279,6 +290,61 @@
     if (particles.length > 340) particles.splice(0, particles.length - 340);
   }
 
+  function squishSound() {
+    ensureAudio();
+    const t = audioCtx.currentTime;
+    // Wet splat: filtered noise burst + a pitch-dropping squelch.
+    const source = audioCtx.createBufferSource();
+    source.buffer = noiseBuffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(1400, t);
+    filter.frequency.exponentialRampToValueAtTime(180, t + 0.32);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.65, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    source.connect(filter).connect(gain).connect(audioCtx.destination);
+    source.start(t, Math.random() * 0.2);
+    source.stop(t + 0.42);
+    const osc = audioCtx.createOscillator();
+    const oscGain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(320, t);
+    osc.frequency.exponentialRampToValueAtTime(55, t + 0.3);
+    oscGain.gain.setValueAtTime(0.4, t);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+    osc.connect(oscGain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.38);
+    // Little secondary squelches as it settles.
+    [0.12, 0.24].forEach((delay, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(220 - i * 60, t + delay);
+      o.frequency.exponentialRampToValueAtTime(70, t + delay + 0.12);
+      g.gain.setValueAtTime(0.16, t + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.14);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t + delay);
+      o.stop(t + delay + 0.16);
+    });
+  }
+
+  function splatScreen() {
+    splatTimer = 2.8;
+    splatBlobs = [];
+    for (let i = 0; i < 46; i++) {
+      splatBlobs.push({
+        x: Math.random(),
+        y: Math.random() * 0.92,
+        r: 0.03 + Math.random() * 0.11,
+        drip: 0.04 + Math.random() * 0.22,
+        shade: Math.random()
+      });
+    }
+  }
+
   function beep(freq = 660, duration = 0.12, type = "sine", volume = 0.08) {
     if (!soundOn || !audioCtx) return;
     const osc = audioCtx.createOscillator();
@@ -298,9 +364,11 @@
       musicFilter = audioCtx.createBiquadFilter();
       musicFilter.type = "lowpass";
       musicFilter.frequency.value = 5200;
+      duckGain = audioCtx.createGain();
+      duckGain.gain.value = 1;
       musicGain = audioCtx.createGain();
       musicGain.gain.value = 0.5;
-      musicFilter.connect(musicGain).connect(audioCtx.destination);
+      musicFilter.connect(duckGain).connect(musicGain).connect(audioCtx.destination);
       const len = audioCtx.sampleRate * 0.5;
       noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -312,8 +380,18 @@
 
   const midiHz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
 
-  function playNote(midi, time, duration, type, volume, destination) {
+  function playNote(midi, time, duration, type, volume, destination, vibrato) {
     const osc = audioCtx.createOscillator();
+    if (vibrato) {
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      lfo.frequency.value = 6.2;
+      lfoGain.gain.setValueAtTime(0, time);
+      lfoGain.gain.linearRampToValueAtTime(midiHz(midi) * 0.012, time + duration * 0.6);
+      lfo.connect(lfoGain).connect(osc.frequency);
+      lfo.start(time);
+      lfo.stop(time + duration + 0.05);
+    }
     const gain = audioCtx.createGain();
     osc.type = type;
     osc.frequency.value = midiHz(midi);
@@ -337,6 +415,12 @@
       osc.connect(gain).connect(musicGain);
       osc.start(time);
       osc.stop(time + 0.2);
+      // Sidechain pump: everything else ducks under the kick.
+      if (duckGain) {
+        duckGain.gain.cancelScheduledValues(time);
+        duckGain.gain.setValueAtTime(0.55, time);
+        duckGain.gain.linearRampToValueAtTime(1, time + 0.22);
+      }
       return;
     }
     const source = audioCtx.createBufferSource();
@@ -359,50 +443,82 @@
     source.stop(time + 0.18);
   }
 
-  // A bouncy 140 BPM loop: Am - F - C - G with driving bass,
-  // sparkling arpeggios, a singable lead and four-on-the-floor drums.
+  // An earworm 145 BPM loop: an 8-bar hook you will hum afterwards.
+  // Am - F - C - G twice, ending on E for tension before the drop back.
   const CHORDS = [
     { root: 45, tones: [57, 60, 64] },  // Am
     { root: 41, tones: [53, 57, 60] },  // F
     { root: 48, tones: [60, 64, 67] },  // C
-    { root: 43, tones: [55, 59, 62] }   // G
+    { root: 43, tones: [55, 59, 62] },  // G
+    { root: 45, tones: [57, 60, 64] },  // Am
+    { root: 41, tones: [53, 57, 60] },  // F
+    { root: 48, tones: [60, 64, 67] },  // C
+    { root: 40, tones: [52, 56, 59] }   // E (tension!)
   ];
+  // The hook: a short motif, answered, then climbed. -1 = rest.
   const LEAD = [
-    69, -1, 72, 76, -1, 74, 72, -1, 69, -1, 67, 69, 72, -1, -1, -1,
-    65, -1, 69, 72, -1, 70, 69, -1, 65, -1, 64, 65, 69, -1, -1, -1,
-    72, -1, 76, 79, -1, 76, 74, -1, 72, -1, 71, 72, 74, -1, -1, -1,
-    74, -1, 71, 74, 79, -1, 76, 74, 71, -1, 69, 71, 74, -1, 76, -1
+    76, -1, 76, 79, -1, 76, -1, 72, 74, -1, 72, -1, 69, -1, -1, -1,
+    72, -1, 72, 76, -1, 72, -1, 69, 70, -1, 69, -1, 65, -1, -1, -1,
+    76, -1, 76, 79, -1, 76, -1, 79, 81, -1, 79, 76, 74, -1, -1, -1,
+    74, -1, 74, 79, -1, 74, -1, 71, 72, -1, 71, -1, 67, -1, 71, -1,
+    76, -1, 76, 79, -1, 76, -1, 72, 74, -1, 72, -1, 69, -1, 72, -1,
+    77, -1, 76, 72, -1, 69, -1, 72, 74, -1, 72, 69, 65, -1, -1, -1,
+    79, -1, 81, 84, -1, 81, 79, -1, 76, -1, 74, 76, 79, -1, -1, -1,
+    80, -1, 80, 76, -1, 75, -1, 76, 79, -1, 76, -1, 71, -1, -1, -1
   ];
+  const BPM = 145;
 
   function scheduleMusicStep(step, time) {
-    const bar = Math.floor(step / 16) % 4;
+    const bar = Math.floor(step / 16) % 8;
     const s16 = step % 16;
     const chord = CHORDS[bar];
-    const stepDur = 60 / 140 / 4;
+    const stepDur = 60 / BPM / 4;
+    const fillBar = bar === 7;
 
     if (s16 % 4 === 0) playDrum("kick", time);
-    if (s16 === 4 || s16 === 12) playDrum("snare", time);
+    if (fillBar && s16 >= 12) playDrum("snare", time); // drum fill into the drop
+    else if (s16 === 4 || s16 === 12) playDrum("snare", time);
     if (s16 % 2 === 0) playDrum("hat", time);
-    if (s16 === 14) playDrum("hat", time + stepDur / 2);
+    if (s16 === 7 || s16 === 15) playDrum("hat", time + stepDur / 2);
+    // Riser noise in the last bar.
+    if (fillBar && s16 === 0) {
+      const source = audioCtx.createBufferSource();
+      source.buffer = noiseBuffer;
+      source.loop = true;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.Q.value = 6;
+      filter.frequency.setValueAtTime(500, time);
+      filter.frequency.exponentialRampToValueAtTime(5200, time + stepDur * 16);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.exponentialRampToValueAtTime(0.14, time + stepDur * 15);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 16);
+      source.connect(filter).connect(gain).connect(musicGain);
+      source.start(time);
+      source.stop(time + stepDur * 16 + 0.05);
+    }
 
-    // Driving eighth-note bass, octave pops on the off-beats.
-    if (s16 % 2 === 0) {
-      const octave = s16 % 8 === 6 ? 12 : 0;
-      playNote(chord.root + octave, time, stepDur * 1.7, "triangle", 0.34);
-      playNote(chord.root + octave, time, stepDur * 1.2, "square", 0.07);
+    // Funky syncopated bass: root, root, octave, fifth, walk-up.
+    const bassPattern = [0, -1, 0, 12, -1, 0, -1, 7, 0, -1, 0, 12, -1, 10, 12, -1];
+    const bassNote = bassPattern[s16];
+    if (bassNote >= 0) {
+      playNote(chord.root + bassNote, time, stepDur * 1.6, "triangle", 0.36);
+      playNote(chord.root + bassNote, time, stepDur * 1.1, "square", 0.08);
     }
-    // Chord stabs on the "and" of 2 and 4.
+    // Chord stabs answering the lead.
     if (s16 === 6 || s16 === 14) {
-      chord.tones.forEach((tone) => playNote(tone, time, stepDur * 1.6, "sawtooth", 0.045));
+      chord.tones.forEach((tone) => playNote(tone + 12, time, stepDur * 1.5, "sawtooth", 0.04));
     }
-    // Sparkling arpeggio.
-    const arpTone = chord.tones[[0, 1, 2, 1][s16 % 4]] + 12;
-    playNote(arpTone, time, stepDur * 0.95, "square", 0.055);
-    // Lead melody.
-    const lead = LEAD[step % 64];
+    // Arpeggio sparkle, quieter under the hook.
+    const arpTone = chord.tones[[0, 1, 2, 1][s16 % 4]] + 24;
+    playNote(arpTone, time, stepDur * 0.9, "square", 0.032);
+    // The hook itself, doubled with a soft octave and vibrato.
+    const lead = LEAD[step % 128];
     if (lead > 0) {
-      playNote(lead, time, stepDur * 2.6, "triangle", 0.20);
-      playNote(lead + 12, time, stepDur * 1.8, "sine", 0.05);
+      playNote(lead, time, stepDur * 2.8, "triangle", 0.23, null, true);
+      playNote(lead, time, stepDur * 2.2, "square", 0.045);
+      playNote(lead + 12, time, stepDur * 1.6, "sine", 0.045);
     }
   }
 
@@ -412,7 +528,7 @@
     musicStep = 0;
     musicNextTime = audioCtx.currentTime + 0.06;
     const tick = () => {
-      const stepDur = 60 / 140 / 4;
+      const stepDur = 60 / BPM / 4;
       while (musicNextTime < audioCtx.currentTime + 0.14) {
         scheduleMusicStep(musicStep, musicNextTime);
         musicStep += 1;
@@ -467,7 +583,7 @@
         ? ["Turbo", "Shield", "Rocket", "Oil Slick"]
         : ["Rocket", "Turbo", "Turbo", "Shield"];
     item = pool[Math.floor(Math.random() * pool.length)];
-    showMessage(isTouch ? `Got ${item}! Tap ★ to use it.` : `Got ${item}! Press Space to use it.`);
+    showMessage(isTouch ? `Got ${item}! Tap to use it.` : `Got ${item}! Press Space to use it.`);
     buzz(25);
     beep(880, 0.12, "triangle", 0.09);
     setTimeout(() => beep(1320, 0.14, "triangle", 0.07), 90);
@@ -570,6 +686,7 @@
       particle.size += particle.grow * dt;
     });
     particles = particles.filter((particle) => particle.age < particle.life);
+    if (splatTimer > 0) splatTimer = Math.max(0, splatTimer - dt);
     oilSlicks.forEach((oil) => { oil.life -= dt; });
     oilSlicks = oilSlicks.filter((oil) => oil.life > 0);
 
@@ -632,7 +749,7 @@
 
     if (spinTimer > 0) {
       speed = Math.max(0, speed - MAX_SPEED * 1.5 * dt);
-    } else if (keys.up) {
+    } else if (keys.up || (isTouch && !keys.down)) {
       const headroom = clamp(1 - speed / (maxSpeed * 1.06), 0.12, 1);
       speed += MAX_SPEED * (boostTimer > 0 ? 0.78 : 0.52) * headroom * dt;
     } else if (keys.down) {
@@ -695,6 +812,8 @@
       seg.poop.hitOnLap = lap;
       spawnParticles(WIDTH / 2, HEIGHT - HEIGHT * 0.06, 26,
         { color: "rgba(122,82,40,.85)", size: HEIGHT * 0.013, spread: 420, rise: 260 });
+      splatScreen();
+      squishSound();
       if (shieldTimer > 0) {
         showMessage("💩 Shield blocked the poop!", 1.6);
         buzz(30);
@@ -704,8 +823,6 @@
         shake = 1;
         showMessage("💩 POOP! You spun out!", 2);
         buzz([60, 40, 90]);
-        beep(140, 0.3, "square", 0.08);
-        setTimeout(() => beep(90, 0.35, "sawtooth", 0.07), 110);
       }
     });
 
@@ -1469,6 +1586,7 @@
     renderPlayer();
     renderParticles();
     renderSpeedFeel();
+    renderSplat();
     const ui = clamp(HEIGHT / 600, 0.6, 1.7);
     const realW = WIDTH;
     const realH = HEIGHT;
@@ -1519,6 +1637,50 @@
         ctx.stroke();
       }
     }
+  }
+
+  function renderSplat() {
+    if (splatTimer <= 0 || !splatBlobs.length) return;
+    const progress = 1 - splatTimer / 2.8; // 0 fresh splat -> 1 washed clean
+    const washX = progress < 0.35 ? -0.1 : (progress - 0.35) / 0.65 * 1.25 - 0.1;
+    ctx.save();
+    // Brown wash film that the wiper sweep clears away.
+    splatBlobs.forEach((blob) => {
+      if (blob.x < washX) return;
+      const x = blob.x * WIDTH;
+      const y = blob.y * HEIGHT + progress * blob.drip * HEIGHT * 0.35;
+      const r = blob.r * HEIGHT;
+      const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+      grad.addColorStop(0, blob.shade > 0.5 ? "rgba(146,102,52,.92)" : "rgba(112,74,34,.94)");
+      grad.addColorStop(1, "rgba(84,54,22,.88)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * 0.82, blob.shade * 2, 0, Math.PI * 2);
+      ctx.fill();
+      // Drip running down from the blob.
+      ctx.fillRect(x - r * 0.14, y, r * 0.28, blob.drip * HEIGHT * (0.35 + progress * 0.65));
+      ctx.beginPath();
+      ctx.arc(x, y + blob.drip * HEIGHT * (0.35 + progress * 0.65), r * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    // The wash sweep itself: a foamy edge moving across the screen.
+    if (washX > -0.05 && washX < 1.1) {
+      const x = washX * WIDTH;
+      const foam = ctx.createLinearGradient(x - WIDTH * 0.09, 0, x + WIDTH * 0.03, 0);
+      foam.addColorStop(0, "rgba(190,230,255,0)");
+      foam.addColorStop(0.75, "rgba(210,240,255,.55)");
+      foam.addColorStop(1, "rgba(255,255,255,.85)");
+      ctx.fillStyle = foam;
+      ctx.fillRect(x - WIDTH * 0.09, 0, WIDTH * 0.12, HEIGHT);
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      for (let i = 0; i < 26; i++) {
+        const by = ((i * 137) % 100) / 100 * HEIGHT;
+        ctx.beginPath();
+        ctx.arc(x - Math.random() * WIDTH * 0.05, by, 2 + (i % 4) * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   function renderPlayer() {
@@ -1576,7 +1738,7 @@
     ctx.fillStyle = "#fff";
     ctx.font = "900 34px system-ui";
     ctx.textAlign = "left";
-    ctx.fillText(`${ordinal(currentPosition())} / 8`, 36, 58);
+    ctx.fillText(`${ordinal(currentPosition())} / ${rivals.length + 1}`, 36, 58);
     ctx.font = "700 16px system-ui";
     ctx.fillStyle = "#cbd5ff";
     ctx.fillText(`Lap ${Math.min(lap, TOTAL_LAPS)} of ${TOTAL_LAPS}`, 36, 84);
@@ -1606,7 +1768,7 @@
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd23f";
     ctx.font = "900 15px system-ui";
-    ctx.fillText(isTouch ? "ITEM  ★" : "ITEM  [SPACE]", 36, HEIGHT - 82);
+    ctx.fillText(isTouch ? "ITEM  [TAP]" : "ITEM  [SPACE]", 36, HEIGHT - 82);
     ctx.fillStyle = "#fff";
     ctx.font = "900 25px system-ui";
     ctx.fillText(item || "—", 36, HEIGHT - 48);
@@ -1700,7 +1862,7 @@
       ctx.font = "1000 58px system-ui";
       ctx.fillText("Paused", WIDTH / 2, HEIGHT / 2);
       ctx.font = "700 20px system-ui";
-      ctx.fillText("Press P or Esc to continue", WIDTH / 2, HEIGHT / 2 + 42);
+      ctx.fillText(isTouch ? "Tap Resume to continue" : "Press P or Esc to continue", WIDTH / 2, HEIGHT / 2 + 42);
     }
   }
 
@@ -1773,6 +1935,7 @@
     }
     resetRace();
     overlay.classList.add("hidden");
+    pauseMenu.classList.add("hidden");
     state = "countdown";
     canvas.focus?.();
   }
@@ -1781,8 +1944,10 @@
     if (state === "racing") {
       state = "paused";
       if (engineGain) engineGain.gain.value = 0;
+      pauseMenu.classList.remove("hidden");
     } else if (state === "paused") {
       state = "racing";
+      pauseMenu.classList.add("hidden");
     }
   }
 
@@ -1816,46 +1981,47 @@
     }
   });
 
-  document.querySelectorAll("[data-key]").forEach((button) => {
-    const key = button.dataset.key;
-    const press = (event) => {
-      event.preventDefault();
-      try { button.setPointerCapture(event.pointerId); } catch (e) { /* older browsers */ }
-      button.classList.add("pressed");
-      buzz(6);
-      if (key === "item") useItem();
-      else keys[key] = true;
-    };
-    const release = (event) => {
-      event.preventDefault();
-      button.classList.remove("pressed");
-      if (key !== "item") keys[key] = false;
-    };
-    button.addEventListener("pointerdown", press);
-    button.addEventListener("pointerup", release);
-    button.addEventListener("pointercancel", release);
-    button.addEventListener("contextmenu", (event) => event.preventDefault());
-  });
-
-  // Slide-to-steer: drag anywhere on the track view.
+  // No buttons while racing: tilt/slide to steer, the kart drives
+  // itself, hold left = brake, hold right = drift, tap = use item,
+  // tap the top of the screen = pause menu.
   let steerPointer = null;
   let steerStartX = 0;
+  let pointerStart = null;
   canvas.addEventListener("pointerdown", (event) => {
-    if (!isTouch || state !== "racing") return;
+    if (state !== "racing") return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    pointerStart = { id: event.pointerId, x, y, time: performance.now(), clientX: event.clientX };
     steerPointer = event.pointerId;
     steerStartX = event.clientX;
+    if (y < 0.14) { togglePause(); pointerStart = null; return; }
+    if (isTouch) {
+      if (x < 0.34) keys.down = true;
+      else if (x > 0.66) keys.drift = true;
+    }
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerId !== steerPointer) return;
-    steerAnalog = clamp((event.clientX - steerStartX) / 90, -1, 1);
+    if (event.pointerId !== steerPointer || !pointerStart) return;
+    const dx = event.clientX - steerStartX;
+    if (Math.abs(dx) > 14) {
+      steerAnalog = clamp(dx / 90, -1, 1);
+      keys.down = false;
+      keys.drift = false;
+    }
   });
-  const endSteer = (event) => {
-    if (event.pointerId !== steerPointer) return;
+  const endPointer = (event) => {
+    if (!pointerStart || event.pointerId !== pointerStart.id) return;
+    const quickTap = performance.now() - pointerStart.time < 260
+      && Math.abs(event.clientX - pointerStart.clientX) < 16;
+    if (quickTap && state === "racing") useItem();
+    pointerStart = null;
     steerPointer = null;
     steerAnalog = 0;
+    if (isTouch) { keys.down = false; keys.drift = false; }
   };
-  canvas.addEventListener("pointerup", endSteer);
-  canvas.addEventListener("pointercancel", endSteer);
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
   document.addEventListener("gesturestart", (event) => event.preventDefault());
   document.addEventListener("touchmove", (event) => {
     if (event.target === canvas) event.preventDefault();
@@ -1970,7 +2136,7 @@
       sessionStorage.setItem("kart-sw-reloaded", "1");
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js?v=5")
+    navigator.serviceWorker.register("sw.js?v=6")
       .then((registration) => registration.update())
       .catch(() => {});
   }
@@ -1979,6 +2145,7 @@
     if (document.hidden && state === "racing") togglePause();
   });
 
+  resumeBtn.addEventListener("click", togglePause);
   startBtn.addEventListener("click", startRace);
   restartBtn.addEventListener("click", startRace);
   soundBtn.addEventListener("click", () => setSound(!soundOn));
