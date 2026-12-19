@@ -1,0 +1,14 @@
+{
+  "name": "Letter Breaker",
+  "short_name": "LetterBreaker",
+  "description": "Arkanoid with falling power letters: shooting, glue, extra life, skip level and piercing ball.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#070b1e",
+  "theme_color": "#070b1e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
