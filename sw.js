@@ -1,5 +1,5 @@
-const CACHE = "turbo-kart-v6";
-const ASSETS = ["./", "index.html", "style.css?v=6", "game.js?v=6", "manifest.json?v=6", "icon.svg"];
+const CACHE = "turbo-kart-v7";
+const ASSETS = ["./", "index.html", "style.css?v=7", "game.js?v=7", "manifest.json?v=7", "icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));

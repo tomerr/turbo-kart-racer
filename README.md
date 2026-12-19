@@ -1,6 +1,6 @@
 # Turbo Kart Racer
 
-A fast, colorful kart-style racing game that runs entirely in the browser. Drift through corners, hit boost pads, grab item boxes, and beat eleven AI rivals over three laps.
+A fast, colorful kart-style racing game that runs entirely in the browser. Drift through corners, hit boost pads, grab item boxes, and beat fifteen AI rivals over three laps.
 
 ![Turbo Kart Racer](https://img.shields.io/badge/play-in%20your%20browser-ffd23f)
 
@@ -41,8 +41,10 @@ works offline after the first visit.
 ## Features
 
 - Pseudo-3D track with hills, sweeping corners, S-bends, and a chequered start/finish
-- Eleven AI rivals with rubber-band racing and individual driving styles
-- Three-lap races with live position, lap timing, best lap, speedometer, and race-progress bar
+- Fifteen AI rivals (16 racers) with rubber-band racing, a live ranks
+  leaderboard with gaps to the leader, and final standings
+- Three-lap races on a wide track: first to finish wins the gold trophy 🏆
+  and the game ends with full final standings
 - Drift boosts: hold a drift, then release for a mini or super boost
 - Item boxes with Turbo, Shield, Rocket, and Oil Slick
 - Boost pads, off-road slowdown, rival collisions, and spin-outs
@@ -50,9 +52,10 @@ works offline after the first visit.
 - Original procedural racing music (145 BPM earworm hook, generated live with the Web
   Audio API — no audio files) that opens up as you go faster, plus optional
   engine and effects sound
-- Rich scenery: layered mountains and hills, pine forests, billboards, lamp
-  posts, gravel shoulders, tyre-polished asphalt, drift smoke, dust, boost
-  flames, speed streaks, and a camera vignette that widens with speed
+- Rich scenery: god rays, birds, layered mountains, pine forests, crowded
+  grandstands, billboards, lamp posts, tyre stacks, steel guardrails, a start
+  gantry with traffic lights, gravel shoulders, cracked tyre-polished asphalt,
+  drift smoke, dust, boost flames, speed streaks, and a golden-hour grade
 - Mobile-native: full-screen landscape play, safe-area aware touch pedals,
   slide/tilt steering, haptics, installable PWA with offline support
 - Crisp on retina displays with resolution-aware rendering

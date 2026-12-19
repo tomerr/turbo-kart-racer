@@ -39,10 +39,10 @@
   window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 120));
   const SEGMENT_LENGTH = 200;
   const RUMBLE_LENGTH = 3;
-  const ROAD_WIDTH = 2100;
-  const CAMERA_HEIGHT = 1150;
+  const ROAD_WIDTH = 2850;
+  const CAMERA_HEIGHT = 1020;
   const CAMERA_DEPTH = 0.84; // base; cameraDepth eases wider at speed
-  const DRAW_DISTANCE = 170;
+  const DRAW_DISTANCE = 185;
   const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
   const MAX_SPEED = 9800;
   const TOTAL_LAPS = 3;
@@ -142,7 +142,7 @@
         segment.scenery = {
           side: i % 18 === 0 ? -1 : 1,
           offset: 1.75 + ((i * 37) % 10) / 18,
-          type: ["pine", "sign", "tree", "billboard", "lamp", "bush", "balloon", "cone"][(i / 9) % 8]
+          type: ["pine", "sign", "tree", "billboard", "lamp", "bush", "grandstand", "tyres", "balloon", "cone"][(i / 9) % 10]
         };
       }
     });
@@ -159,7 +159,11 @@
     { name: "Zara", color: "#2ec4b6", skill: 0.935 },
     { name: "Kiko", color: "#e0aaff", skill: 0.905 },
     { name: "Blaze", color: "#ef476f", skill: 0.885 },
-    { name: "Ivy", color: "#8ac926", skill: 0.855 }
+    { name: "Ivy", color: "#8ac926", skill: 0.855 },
+    { name: "Milo", color: "#4cc9f0", skill: 0.945 },
+    { name: "Sana", color: "#f72585", skill: 0.915 },
+    { name: "Rex", color: "#7209b7", skill: 0.875 },
+    { name: "Luna", color: "#ffd60a", skill: 0.845 }
   ];
 
   const keys = { left: false, right: false, up: false, down: false, drift: false };
@@ -242,8 +246,8 @@
     rivals = rivalDefs.map((def, i) => ({
       ...def,
       progress: (i + 2) * SEGMENT_LENGTH * 2.2,
-      offset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0, -0.4, 0.4, -0.62, 0.62][i],
-      baseOffset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0, -0.4, 0.4, -0.62, 0.62][i],
+      offset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0, -0.4, 0.4, -0.62, 0.62, -0.15, 0.15, -0.8, 0.8][i],
+      baseOffset: [-0.55, 0.55, -0.25, 0.25, -0.7, 0.7, 0, -0.4, 0.4, -0.62, 0.62, -0.15, 0.15, -0.8, 0.8][i],
       speed: 0,
       slowTimer: 0,
       finishedAt: null,
@@ -258,6 +262,23 @@
 
   function playerProgress() {
     return (lap - 1) * trackLength + position;
+  }
+
+  function standings() {
+    const entries = rivals.map((rival) => ({
+      name: rival.name, color: rival.color, progress: rival.progress,
+      finishedAt: rival.finishedAt, me: false
+    }));
+    entries.push({
+      name: "You", color: "#247bff", progress: playerProgress(),
+      finishedAt: null, me: true
+    });
+    return entries.sort((a, b) => {
+      if (a.finishedAt && b.finishedAt) return a.finishedAt - b.finishedAt;
+      if (a.finishedAt) return -1;
+      if (b.finishedAt) return 1;
+      return b.progress - a.progress;
+    });
   }
 
   function currentPosition() {
@@ -655,25 +676,62 @@
 
       if (!rival.finishedAt && rival.progress >= TOTAL_LAPS * trackLength) {
         rival.finishedAt = raceTime;
+        if (state === "racing") {
+          showMessage(`🏁 ${rival.name} finished first!`, 2.5);
+          setTimeout(() => finishRace({ name: rival.name, me: false }), 900);
+        }
       }
     });
   }
 
-  function finishRace() {
+  function finishRace(winner) {
+    if (state === "finished") return;
     state = "finished";
-    finishedPosition = currentPosition();
-    const title = finishedPosition === 1 ? "🏆 You win!" : `Finished ${ordinal(finishedPosition)}`;
+    const board = standings();
+    finishedPosition = board.findIndex((entry) => entry.me) + 1;
+    const playerWon = !winner || winner.me;
+    const winnerName = playerWon ? "You" : winner.name;
+    const title = playerWon
+      ? "🏆 You win the gold trophy!"
+      : `${winnerName} wins the gold trophy`;
+    const rows = board.map((entry, i) => `
+        <div class="${entry.me ? "me" : ""} ${i === 0 ? "winner-row" : ""}">
+          <span>${i + 1}. ${i === 0 ? "🏆 " : ""}${entry.name}</span>
+          <span>${entry.finishedAt ? formatTime(entry.finishedAt) : entry.me ? formatTime(raceTime) : `-${Math.max(0, Math.round((board[0].progress - entry.progress) / 55))}m`}</span>
+        </div>`).join("");
     overlay.innerHTML = `
       <div class="card">
-        <div class="badge">RACE COMPLETE</div>
+        <div class="badge">RACE OVER · 3 LAPS COMPLETE</div>
+        <div class="trophy">🏆</div>
         <h2>${title}</h2>
-        <p>Total time <strong>${formatTime(raceTime)}</strong><br>Best lap <strong>${formatTime(bestLap)}</strong></p>
+        <p>${playerWon
+          ? `Champion! You finished 1st of ${board.length} in <strong>${formatTime(raceTime)}</strong>.`
+          : `You finished <strong>${ordinal(finishedPosition)}</strong> of ${board.length}. Best lap <strong>${formatTime(bestLap)}</strong>.`}</p>
+        <div class="standings">${rows}</div>
         <button id="againBtn" type="button" class="primary">Race again</button>
       </div>`;
     overlay.classList.remove("hidden");
     document.getElementById("againBtn").addEventListener("click", startRace);
-    beep(784, 0.18, "triangle", 0.09);
-    setTimeout(() => beep(1046, 0.28, "triangle", 0.09), 160);
+    // Confetti burst over the finish.
+    for (let i = 0; i < 90; i++) {
+      spawnParticles(Math.random() * WIDTH, HEIGHT * 0.15, 1, {
+        color: ["#ffd23f", "#ff5964", "#00bbf9", "#06d6a0", "#f15bb5"][i % 5],
+        size: HEIGHT * 0.008, spread: 260, rise: 320
+      });
+    }
+    buzz(playerWon ? [40, 60, 40, 60, 120] : [70, 50, 70]);
+    // Little victory fanfare.
+    ensureAudio();
+    [523, 659, 784, 1046, 784, 1046].forEach((freq, i) => {
+      setTimeout(() => beep(freq, 0.32, "triangle", 0.1), i * 150);
+    });
+    if (!soundOn) {
+      // Fanfare should be heard even if engine sound is off: play via music bus.
+      [523, 659, 784, 1046].forEach((midiFreq, i) => {
+        const t = audioCtx.currentTime + i * 0.15;
+        playNote([72, 76, 79, 84][i], t, 0.4, "triangle", 0.22);
+      });
+    }
   }
 
   function update(dt) {
@@ -782,7 +840,7 @@
       lapStartTime = raceTime;
       lap += 1;
       if (lap > TOTAL_LAPS) {
-        finishRace();
+        finishRace({ name: "You", me: true });
         return;
       }
       showMessage(lap === TOTAL_LAPS ? "Final lap!" : `Lap ${lap} — ${formatTime(lapTime)}`, 2.4);
@@ -923,6 +981,40 @@
     ctx.beginPath();
     ctx.arc(sunX, sunY, HEIGHT * 0.045, 0, Math.PI * 2);
     ctx.fill();
+    // God rays fanning from the sun.
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (let i = 0; i < 7; i++) {
+      const angle = 0.5 + i * 0.32 + Math.sin(raceTime * 0.1 + i) * 0.02;
+      const len = HEIGHT * 1.15;
+      const grad = ctx.createLinearGradient(sunX, sunY, sunX + Math.cos(angle) * len, sunY + Math.sin(angle) * len);
+      grad.addColorStop(0, "rgba(255,240,190,.16)");
+      grad.addColorStop(1, "rgba(255,240,190,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(sunX, sunY);
+      ctx.lineTo(sunX + Math.cos(angle - 0.045) * len, sunY + Math.sin(angle - 0.045) * len);
+      ctx.lineTo(sunX + Math.cos(angle + 0.045) * len, sunY + Math.sin(angle + 0.045) * len);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    // Birds drifting across the sky.
+    ctx.strokeStyle = "rgba(30,50,80,.65)";
+    ctx.lineWidth = Math.max(1.4, HEIGHT * 0.003);
+    ctx.lineCap = "round";
+    for (let i = 0; i < 6; i++) {
+      const span = WIDTH + 200;
+      const bx = ((i * 260 + raceTime * (14 + i * 3) - skyOffset * 0.2) % span + span) % span - 100;
+      const by = HEIGHT * (0.1 + (i % 3) * 0.05) + Math.sin(raceTime * 1.4 + i * 2) * 6;
+      const flap = Math.sin(raceTime * 9 + i * 1.7) * HEIGHT * 0.008;
+      const wing = HEIGHT * 0.018;
+      ctx.beginPath();
+      ctx.moveTo(bx - wing, by - flap);
+      ctx.quadraticCurveTo(bx - wing * 0.4, by + wing * 0.35, bx, by);
+      ctx.quadraticCurveTo(bx + wing * 0.4, by + wing * 0.35, bx + wing, by - flap);
+      ctx.stroke();
+    }
 
     // Layered clouds with shaded undersides.
     for (let i = 0; i < 8; i++) {
@@ -1087,6 +1179,37 @@
       ctx.fillText("▲▲▲", p1.x, p1.y - 2);
     }
 
+    // Steel guardrails through the corners.
+    if (Math.abs(segment.curve) > 1.1) {
+      [-1, 1].forEach((side) => {
+        const railH1 = Math.max(2, p1.w * 0.055);
+        const railH2 = Math.max(1, p2.w * 0.055);
+        const x1 = p1.x + side * p1.w * 1.24;
+        const x2 = p2.x + side * p2.w * 1.24;
+        polygon(x1, p1.y - railH1, x1 + side * p1.w * 0.035, p1.y - railH1,
+          x2 + side * p2.w * 0.035, p2.y - railH2, x2, p2.y - railH2, "#aeb8c6");
+        polygon(x1, p1.y - railH1 * 0.55, x1 + side * p1.w * 0.035, p1.y - railH1 * 0.55,
+          x2 + side * p2.w * 0.035, p2.y - railH2 * 0.55, x2, p2.y - railH2 * 0.55, "#7e8898");
+        if (segment.index % 4 === 0) {
+          ctx.fillStyle = "#5b6472";
+          ctx.fillRect(x1 - Math.max(1, p1.w * 0.012), p1.y - railH1, Math.max(2, p1.w * 0.024), railH1);
+        }
+      });
+    }
+    // Cracks and patched asphalt, deterministic per segment.
+    if (p1.w > 130 && segment.index % 6 === 2) {
+      const seed = Math.sin(segment.index * 91.7) * 24634.6;
+      const frac = seed - Math.floor(seed);
+      const cx = lerp(p1.x - p1.w * 0.7, p1.x + p1.w * 0.7, frac);
+      ctx.strokeStyle = "rgba(20,22,30,.5)";
+      ctx.lineWidth = Math.max(1, p1.w * 0.006);
+      ctx.beginPath();
+      ctx.moveTo(cx, p1.y);
+      ctx.lineTo(cx + p1.w * 0.08, p1.y - (p1.y - p2.y) * 0.5);
+      ctx.lineTo(cx + p1.w * 0.03, p2.y);
+      ctx.stroke();
+    }
+
     if (segment.fog > 0.02) {
       ctx.fillStyle = `rgba(205, 232, 248, ${segment.fog * 0.78})`;
       ctx.fillRect(0, p2.y, WIDTH, p1.y - p2.y);
@@ -1187,6 +1310,38 @@
     ctx.fillStyle = color;
     roundedRect(-w * 0.20, -h * 0.82, w * 0.40, h * 0.34, 16 * scale);
     ctx.fill();
+
+    // Driver arms reaching to the wheel, suit stripes.
+    ctx.strokeStyle = shade(color, -35);
+    ctx.lineWidth = Math.max(2, w * 0.075);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.17, -h * 0.68);
+    ctx.quadraticCurveTo(-w * 0.26, -h * 0.5, -w * 0.13, -h * 0.42);
+    ctx.moveTo(w * 0.17, -h * 0.68);
+    ctx.quadraticCurveTo(w * 0.26, -h * 0.5, w * 0.13, -h * 0.42);
+    ctx.stroke();
+    ctx.fillStyle = "#22263a";
+    ctx.beginPath();
+    ctx.arc(-w * 0.13, -h * 0.42, w * 0.045, 0, Math.PI * 2);
+    ctx.arc(w * 0.13, -h * 0.42, w * 0.045, 0, Math.PI * 2);
+    ctx.fill();
+    // Steering wheel rim.
+    ctx.strokeStyle = "#151722";
+    ctx.lineWidth = Math.max(2, w * 0.035);
+    ctx.beginPath();
+    ctx.ellipse(0, -h * 0.44, w * 0.15, h * 0.075, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Number plate.
+    ctx.fillStyle = "#ffffff";
+    roundedRect(-w * 0.11, -h * 0.34, w * 0.22, h * 0.16, 6 * scale);
+    ctx.fill();
+    ctx.fillStyle = "#17203a";
+    ctx.font = `1000 ${Math.max(7, h * 0.13)}px system-ui`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(options.number || 7), 0, -h * 0.255);
+    ctx.textBaseline = "alphabetic";
 
     // Helmet
     ctx.fillStyle = "#ffffff";
@@ -1354,6 +1509,59 @@
         ctx.arc(x + Math.sin(segment.index * 3 + i * 2.1) * size * 0.34, y - size * (0.22 + (i % 3) * 0.13), Math.max(1.5, size * 0.035), 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (segment.scenery.type === "grandstand") {
+      const w = size * 2.1;
+      const h = size * 1.15;
+      ctx.fillStyle = "rgba(10,30,20,.3)";
+      ctx.beginPath();
+      ctx.ellipse(x, y, w * 0.55, size * 0.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Tiered stand full of colourful crowd dots.
+      for (let row = 0; row < 5; row++) {
+        const ry = y - h * (0.18 + row * 0.15);
+        ctx.fillStyle = row % 2 ? "#39415c" : "#454f6e";
+        ctx.fillRect(x - w / 2 + row * size * 0.05, ry - h * 0.15, w - row * size * 0.1, h * 0.15);
+        for (let seat = 0; seat < 16; seat++) {
+          const sx = x - w / 2 + (seat + 0.5) * (w / 16) + Math.sin(segment.index * 7 + row * 13 + seat * 3.1) * size * 0.02;
+          ctx.fillStyle = ["#ff5964", "#ffd23f", "#00bbf9", "#f1fa8c", "#ff9ff3", "#ffffff"][(seat + row * 3 + segment.index) % 6];
+          ctx.beginPath();
+          ctx.arc(sx, ry - h * 0.075 + Math.abs(Math.sin(raceTime * 4 + seat + row)) * -size * 0.015,
+            Math.max(1.2, size * 0.032), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Roof on pillars.
+      ctx.fillStyle = "#2b3350";
+      ctx.fillRect(x - w / 2, y - h * 1.02, size * 0.06, h * 0.3);
+      ctx.fillRect(x + w / 2 - size * 0.06, y - h * 1.02, size * 0.06, h * 0.3);
+      const roof = ctx.createLinearGradient(x, y - h * 1.25, x, y - h);
+      roof.addColorStop(0, "#ff5964");
+      roof.addColorStop(1, "#c9184a");
+      ctx.fillStyle = roof;
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.56, y - h);
+      ctx.lineTo(x - w * 0.48, y - h * 1.22);
+      ctx.lineTo(x + w * 0.48, y - h * 1.22);
+      ctx.lineTo(x + w * 0.56, y - h);
+      ctx.closePath();
+      ctx.fill();
+    } else if (segment.scenery.type === "tyres") {
+      const stackColors = ["#e63946", "#f8f9fa", "#1d3557", "#f8f9fa"];
+      for (let layer = 0; layer < 4; layer++) {
+        const ty = y - size * (0.14 + layer * 0.24);
+        ctx.fillStyle = "#191c26";
+        ctx.beginPath();
+        ctx.ellipse(x, ty, size * 0.34, size * 0.15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = stackColors[layer];
+        ctx.beginPath();
+        ctx.ellipse(x, ty - size * 0.045, size * 0.34, size * 0.13, 0, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#2c3040";
+        ctx.beginPath();
+        ctx.ellipse(x, ty - size * 0.05, size * 0.16, size * 0.065, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (segment.scenery.type === "sign") {
       ctx.fillStyle = "#6b7280";
       ctx.fillRect(x - size * 0.03, y - size * 0.75, size * 0.06, size * 0.75);
@@ -1416,6 +1624,65 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("?", 0, size * 0.03);
+    ctx.restore();
+  }
+
+  function drawGantry(segment) {
+    const p = segment.p1.screen;
+    if (p.w < 30) return;
+    const leftX = p.x - p.w * 1.18;
+    const rightX = p.x + p.w * 1.18;
+    const topY = p.y - p.w * 0.62;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, WIDTH, segment.clip + p.w * 0.7);
+    ctx.clip();
+    // Truss pillars
+    [leftX, rightX].forEach((x) => {
+      ctx.fillStyle = "#39415c";
+      ctx.fillRect(x - p.w * 0.035, topY, p.w * 0.07, p.y - topY);
+      ctx.strokeStyle = "rgba(255,255,255,.5)";
+      ctx.lineWidth = Math.max(1, p.w * 0.008);
+      for (let i = 0; i < 6; i++) {
+        const y1 = topY + (p.y - topY) * i / 6;
+        const y2 = topY + (p.y - topY) * (i + 1) / 6;
+        ctx.beginPath();
+        ctx.moveTo(x - p.w * 0.035, y1);
+        ctx.lineTo(x + p.w * 0.035, y2);
+        ctx.moveTo(x + p.w * 0.035, y1);
+        ctx.lineTo(x - p.w * 0.035, y2);
+        ctx.stroke();
+      }
+    });
+    // Banner with chequered trim
+    const bannerH = p.w * 0.17;
+    const grad = ctx.createLinearGradient(leftX, topY, rightX, topY);
+    grad.addColorStop(0, "#123ca0");
+    grad.addColorStop(0.5, "#247bff");
+    grad.addColorStop(1, "#123ca0");
+    ctx.fillStyle = grad;
+    ctx.fillRect(leftX, topY, rightX - leftX, bannerH);
+    const squares = 24;
+    for (let i = 0; i < squares; i++) {
+      ctx.fillStyle = i % 2 ? "#111" : "#fff";
+      ctx.fillRect(leftX + (rightX - leftX) * i / squares, topY, (rightX - leftX) / squares, bannerH * 0.16);
+      ctx.fillStyle = i % 2 ? "#fff" : "#111";
+      ctx.fillRect(leftX + (rightX - leftX) * i / squares, topY + bannerH * 0.84, (rightX - leftX) / squares, bannerH * 0.16);
+    }
+    ctx.fillStyle = "#fff";
+    ctx.font = `1000 ${Math.max(9, bannerH * 0.52)}px system-ui`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🏁 TURBO KART RACER 🏁", p.x, topY + bannerH * 0.52);
+    ctx.textBaseline = "alphabetic";
+    // Traffic lights on the gantry
+    const lightR = Math.max(2, p.w * 0.022);
+    ["#ff2d3f", "#ffd23f", "#2ee66b"].forEach((color, i) => {
+      ctx.fillStyle = state === "countdown" && Math.ceil(countdown) > 2 - i ? color : "rgba(20,24,40,.85)";
+      ctx.beginPath();
+      ctx.arc(p.x + (i - 1) * lightR * 3.2, topY - lightR * 1.8, lightR, 0, Math.PI * 2);
+      ctx.fill();
+    });
     ctx.restore();
   }
 
@@ -1560,6 +1827,7 @@
     for (let n = visible.length - 1; n >= 0; n--) {
       const segment = visible[n];
       drawScenery(segment);
+      if (segment.index === 2) drawGantry(segment);
       drawPoop(segment);
       drawOil(segment);
       drawItemBox(segment);
@@ -1576,6 +1844,7 @@
         ctx.clip();
         drawKart(kartX, p.y, scale, rival.color, {
           name: rival.name,
+          number: rivals.indexOf(rival) + 2,
           bounce: Math.sin(raceTime * 18 + rival.wobble) * 2 * scale,
           spin: rival.slowTimer > 2.2
         });
@@ -1620,6 +1889,9 @@
     vignette.addColorStop(0, "rgba(0,0,0,0)");
     vignette.addColorStop(1, `rgba(5,8,24,${0.16 + speedPercent * 0.14})`);
     ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    // Warm golden-hour grade.
+    ctx.fillStyle = "rgba(255,176,84,.07)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     // Wind streaks at high speed.
     if (speedPercent > 0.72 && state === "racing") {
@@ -1751,6 +2023,37 @@
     ctx.font = "700 15px system-ui";
     ctx.fillStyle = "#cbd5ff";
     ctx.fillText(`Best lap ${formatTime(bestLap)}`, WIDTH - 38, 84);
+
+    // Live ranks for every racer.
+    const board = standings();
+    const rowH = 19;
+    const boardH = board.length * rowH + 34;
+    pill(WIDTH - 228, 112, 210, boardH);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = "900 14px system-ui";
+    ctx.fillText("🏁 RANKS", WIDTH - 210, 136);
+    board.forEach((entry, i) => {
+      const ry = 158 + i * rowH;
+      if (entry.me) {
+        ctx.fillStyle = "rgba(255,210,63,.22)";
+        roundedRect(WIDTH - 220, ry - 14, 194, rowH, 7);
+        ctx.fill();
+      }
+      ctx.fillStyle = entry.color;
+      ctx.beginPath();
+      ctx.arc(WIDTH - 202, ry - 4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = i === 0 ? "#ffe9a8" : "#eef1ff";
+      ctx.font = entry.me ? "900 13.5px system-ui" : "700 13.5px system-ui";
+      ctx.fillText(`${i + 1}. ${entry.name}${i === 0 ? " 👑" : ""}`, WIDTH - 192, ry);
+      const gap = Math.max(0, Math.round((board[0].progress - entry.progress) / 55));
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#9fb0e8";
+      ctx.font = "700 11.5px system-ui";
+      ctx.fillText(i === 0 ? "LEADER" : `-${gap}m`, WIDTH - 32, ry);
+      ctx.textAlign = "left";
+    });
 
     // Speedometer
     const kmh = Math.round(speed / MAX_SPEED * 128 + (boostTimer > 0 ? 18 : 0));
@@ -2136,7 +2439,7 @@
       sessionStorage.setItem("kart-sw-reloaded", "1");
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js?v=6")
+    navigator.serviceWorker.register("sw.js?v=7")
       .then((registration) => registration.update())
       .catch(() => {});
   }
