@@ -8,6 +8,8 @@
   const restartBtn = document.getElementById("restartBtn");
   const soundBtn = document.getElementById("soundBtn");
   const tiltBtn = document.getElementById("tiltBtn");
+  const fullscreenBtn = document.getElementById("fullscreenBtn");
+  const fsHint = document.getElementById("fsHint");
   const installBtn = document.getElementById("installBtn");
   const gameWrap = document.getElementById("gameWrap");
   const rotateHint = document.getElementById("rotateHint");
@@ -1428,15 +1430,62 @@
     }
   }
 
-  function goImmersive() {
-    if (!isTouch) return;
-    const el = document.documentElement;
-    if (el.requestFullscreen && !document.fullscreenElement) {
-      el.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  const isStandalone = window.matchMedia("(display-mode: fullscreen)").matches
+    || window.matchMedia("(display-mode: standalone)").matches
+    || window.navigator.standalone === true;
+  const isIPhoneSafari = /iPhone/.test(navigator.userAgent) && !isStandalone;
+
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  async function goFullscreen() {
+    if (fullscreenElement() || isStandalone) return true;
+    const el = gameWrap;
+    try {
+      if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" });
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else return false;
+    } catch (e) {
+      try { await el.requestFullscreen(); } catch (e2) { return false; }
     }
     if (screen.orientation && screen.orientation.lock) {
       screen.orientation.lock("landscape").catch(() => {});
     }
+    setTimeout(resizeCanvas, 80);
+    return true;
+  }
+
+  function exitFullscreen() {
+    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+
+  function syncFullscreenUI() {
+    const active = Boolean(fullscreenElement()) || isStandalone;
+    document.body.classList.toggle("fs-mode", active);
+    fullscreenBtn.textContent = active ? "⛶ Exit full screen" : "⛶ Full screen";
+    setTimeout(resizeCanvas, 80);
+  }
+  document.addEventListener("fullscreenchange", syncFullscreenUI);
+  document.addEventListener("webkitfullscreenchange", syncFullscreenUI);
+
+  fullscreenBtn.addEventListener("click", async () => {
+    if (fullscreenElement()) { exitFullscreen(); return; }
+    if (!(await goFullscreen()) && isIPhoneSafari) {
+      showMessage("On iPhone: Share → Add to Home Screen for full screen", 3.4);
+    }
+  });
+
+  if (isStandalone) {
+    fullscreenBtn.hidden = true;
+    if (fsHint) fsHint.textContent = "You are playing full screen. Tilt to steer, hold GAS to drive.";
+  } else if (isIPhoneSafari && fsHint) {
+    fsHint.textContent = "For true full screen on iPhone: tap Share, then Add to Home Screen, and open Turbo Kart from there.";
+  }
+
+  function goImmersive() {
+    goFullscreen();
   }
 
   function startRace() {
