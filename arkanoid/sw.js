@@ -1,5 +1,5 @@
-const CACHE = "letter-breaker-v1";
-const ASSETS = ["./", "index.html", "style.css?v=1", "game.js?v=1", "manifest.json", "icon.svg"];
+const CACHE = "letter-breaker-v2";
+const ASSETS = ["./", "index.html", "style.css?v=2", "game.js?v=2", "manifest.json", "icon.svg"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

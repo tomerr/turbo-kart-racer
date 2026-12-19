@@ -55,6 +55,8 @@
   let tiltEnabled = false;
   let tiltNeutral = null;
   let tiltValue = 0;
+  let tiltFiltered = 0;
+  let lastTiltAt = 0;
   let lastPointerAt = 0;
   let stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.8 + 0.4, tw: Math.random() * 6.28 }));
 
@@ -149,10 +151,15 @@
     if (!tiltEnabled || event.gamma === null || event.gamma === undefined) return;
     if (tiltNeutral === null) tiltNeutral = event.gamma;
     const delta = event.gamma - tiltNeutral;
-    tiltValue = clamp(delta / 22, -1, 1);
-    if (Math.abs(tiltValue) > 0.06 && performance.now() - lastPointerAt > 1200) {
-      paddle.targetX = clamp(0.5 + tiltValue * 0.52, 0, 1);
-    }
+    // Gentle curve: small tilts move slowly, bigger tilts move faster.
+    const raw = clamp(delta / 26, -1, 1);
+    tiltValue = Math.sign(raw) * Math.pow(Math.abs(raw), 1.35);
+    // Low-pass filter so sensor noise never makes the paddle jitter.
+    const now = performance.now();
+    const dt = clamp((now - lastTiltAt) / 1000, 0.001, 0.1);
+    lastTiltAt = now;
+    const alpha = 1 - Math.exp(-dt / 0.09);
+    tiltFiltered += (tiltValue - tiltFiltered) * alpha;
   }
   window.addEventListener("deviceorientation", onOrientation);
 
@@ -314,8 +321,12 @@
     const pw = paddleWidth();
     if (keys.left) paddle.targetX -= dt * 1.15;
     if (keys.right) paddle.targetX += dt * 1.15;
+    if (tiltEnabled && performance.now() - lastPointerAt > 800) {
+      const tilt = Math.abs(tiltFiltered) < 0.035 ? 0 : tiltFiltered;
+      paddle.targetX += tilt * dt * 1.55;
+    }
     paddle.targetX = clamp(paddle.targetX, pw / 2, 1 - pw / 2);
-    paddle.x = lerp(paddle.x, paddle.targetX, clamp(dt * 22, 0, 1));
+    paddle.x = lerp(paddle.x, paddle.targetX, 1 - Math.exp(-dt / 0.045));
 
     // Balls (sub-stepped so fast balls don't tunnel)
     const steps = 4;
@@ -656,7 +667,7 @@
       ctx.fillRect(w / 2 - 1, by + 2, 2, 10);
       ctx.fillStyle = "#06d6a0";
       ctx.beginPath();
-      ctx.arc(w / 2 + tiltValue * (barW / 2 - 10), by + 7, 6, 0, Math.PI * 2);
+      ctx.arc(w / 2 + tiltFiltered * (barW / 2 - 10), by + 7, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.font = "700 11px system-ui";
       ctx.textAlign = "center";
@@ -685,10 +696,12 @@
     const rect = canvas.getBoundingClientRect();
     paddle.targetX = clamp((event.clientX - rect.left) / rect.width, 0, 1);
   }
-  canvas.addEventListener("pointermove", pointerToPaddle);
-  canvas.addEventListener("pointerdown", (event) => {
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return; // tilt controls on mobile
     pointerToPaddle(event);
-    action();
+  });
+  canvas.addEventListener("pointerdown", () => {
+    action(); // tap only launches/shoots — it never moves the paddle
   });
   document.addEventListener("touchmove", (event) => {
     if (event.target === canvas) event.preventDefault();
