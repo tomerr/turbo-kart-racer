@@ -149,21 +149,9 @@
   }
 
   const rivalDefs = [
-    { name: "Nova", color: "#ff5964", skill: 0.96 },
-    { name: "Bolt", color: "#ffd23f", skill: 0.94 },
-    { name: "Pico", color: "#06d6a0", skill: 0.925 },
-    { name: "Vega", color: "#9b5de5", skill: 0.91 },
-    { name: "Rocco", color: "#f15bb5", skill: 0.895 },
-    { name: "Mina", color: "#00bbf9", skill: 0.88 },
-    { name: "Turbo", color: "#fb8500", skill: 0.865 },
-    { name: "Zara", color: "#2ec4b6", skill: 0.935 },
-    { name: "Kiko", color: "#e0aaff", skill: 0.905 },
-    { name: "Blaze", color: "#ef476f", skill: 0.885 },
-    { name: "Ivy", color: "#8ac926", skill: 0.855 },
-    { name: "Milo", color: "#4cc9f0", skill: 0.945 },
-    { name: "Sana", color: "#f72585", skill: 0.915 },
-    { name: "Rex", color: "#7209b7", skill: 0.875 },
-    { name: "Luna", color: "#ffd60a", skill: 0.845 }
+    { name: "Nova", color: "#ff5964", skill: 0.965 },
+    { name: "Bolt", color: "#ffd23f", skill: 0.945 },
+    { name: "Pico", color: "#06d6a0", skill: 0.925 }
   ];
 
   const keys = { left: false, right: false, up: false, down: false, drift: false };
@@ -958,7 +946,163 @@
     ctx.closePath();
   }
 
+  // ---- Procedural photo-style textures (generated once at runtime) ----
+  let grassPattern = null;
+  let mountainFar = null;
+  let mountainNear = null;
+
+  function seededRandom(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => (s = s * 16807 % 2147483647) / 2147483647;
+  }
+
+  function makeGrassTexture() {
+    const size = 256;
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const g = c.getContext("2d");
+    const rand = seededRandom(1234567);
+    // Soil/grass base with patchy variation.
+    g.fillStyle = "#4d9e4f";
+    g.fillRect(0, 0, size, size);
+    for (let i = 0; i < 260; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 8 + rand() * 34;
+      const grad = g.createRadialGradient(x, y, 1, x, y, r);
+      const tone = rand();
+      grad.addColorStop(0, tone > 0.6 ? "rgba(126,196,84,.34)" : tone > 0.3 ? "rgba(46,120,52,.34)" : "rgba(150,170,80,.26)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Thousands of individual blades.
+    for (let i = 0; i < 5200; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const h = 4 + rand() * 9;
+      const lean = (rand() - 0.5) * 4;
+      const green = 110 + Math.floor(rand() * 110);
+      g.strokeStyle = `rgba(${green * 0.42},${green},${green * 0.38},${0.55 + rand() * 0.45})`;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + lean * 0.4, y - h * 0.6, x + lean, y - h);
+      g.stroke();
+    }
+    // Tiny wildflowers and dry specks.
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = ["rgba(255,255,255,.85)", "rgba(255,230,120,.9)", "rgba(255,170,200,.8)"][i % 3];
+      g.beginPath();
+      g.arc(rand() * size, rand() * size, 1 + rand() * 1.3, 0, Math.PI * 2);
+      g.fill();
+    }
+    return ctx.createPattern(c, "repeat");
+  }
+
+  function makeMountainTexture(seed, palette) {
+    const w = 1400;
+    const h = 420;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    const rand = seededRandom(seed);
+    // Fractal ridge line (midpoint displacement), tileable by wrapping heights.
+    const points = 129;
+    const heights = new Float32Array(points);
+    heights[0] = heights[points - 1] = 0.52;
+    let step = points - 1;
+    let amp = 0.34;
+    while (step > 1) {
+      const half = step / 2;
+      for (let i = half; i < points - 1; i += step) {
+        heights[i] = (heights[i - half] + heights[i + half]) / 2 + (rand() - 0.5) * amp;
+      }
+      step = half;
+      amp *= 0.58;
+    }
+    const ridgeY = (x) => {
+      const t = (x / w) * (points - 1);
+      const i = Math.floor(t);
+      const f = t - i;
+      const v = heights[i] * (1 - f) + heights[Math.min(points - 1, i + 1)] * f;
+      return h * (0.92 - clamp(v, 0.08, 0.96) * 0.86);
+    };
+    // Rock face: vertical strata streaks clipped to the ridge silhouette.
+    g.save();
+    g.beginPath();
+    g.moveTo(0, h);
+    for (let x = 0; x <= w; x += 7) g.lineTo(x, ridgeY(x));
+    g.lineTo(w, h);
+    g.closePath();
+    g.clip();
+    const base = g.createLinearGradient(0, 0, 0, h);
+    base.addColorStop(0, palette[0]);
+    base.addColorStop(0.55, palette[1]);
+    base.addColorStop(1, palette[2]);
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    // Sunlit and shadowed facets following the ridge slope.
+    for (let x = 0; x < w; x += 7) {
+      const slope = ridgeY(x + 7) - ridgeY(x);
+      g.fillStyle = slope < 0 ? "rgba(255,244,220,.20)" : "rgba(18,28,52,.24)";
+      g.fillRect(x, ridgeY(x), 7, h - ridgeY(x));
+    }
+    // Rock grain: thousands of short streaks and scree.
+    for (let i = 0; i < 5200; i++) {
+      const x = rand() * w;
+      const y = ridgeY(x) + rand() * (h - ridgeY(x));
+      const len = 4 + rand() * 22;
+      g.strokeStyle = rand() > 0.5 ? "rgba(255,255,255,.10)" : "rgba(10,18,36,.16)";
+      g.lineWidth = 1 + rand() * 1.6;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (rand() - 0.5) * 6, y + len);
+      g.stroke();
+    }
+    // Snow on the high ground, with ragged edges.
+    for (let x = 0; x < w; x += 5) {
+      const y = ridgeY(x);
+      const snowDepth = clamp((h * 0.34 - y) * 0.9, 0, 90) * (0.65 + rand() * 0.6);
+      if (snowDepth > 3) {
+        const grad = g.createLinearGradient(0, y, 0, y + snowDepth);
+        grad.addColorStop(0, "rgba(255,255,255,.97)");
+        grad.addColorStop(1, "rgba(226,238,250,0)");
+        g.fillStyle = grad;
+        g.fillRect(x, y, 5, snowDepth);
+      }
+    }
+    // Forested lower slopes.
+    for (let i = 0; i < 2600; i++) {
+      const x = rand() * w;
+      const y = h * 0.62 + rand() * h * 0.38;
+      if (y < ridgeY(x) + 8) continue;
+      const s = 3 + rand() * 7;
+      g.fillStyle = `rgba(${18 + rand() * 22},${66 + rand() * 44},${40 + rand() * 26},.85)`;
+      g.beginPath();
+      g.moveTo(x - s * 0.5, y);
+      g.lineTo(x, y - s * 1.8);
+      g.lineTo(x + s * 0.5, y);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+    return c;
+  }
+
+  function ensureTextures() {
+    if (!grassPattern) grassPattern = makeGrassTexture();
+    if (!mountainFar) mountainFar = makeMountainTexture(987654, ["#8fa8c8", "#6d86ad", "#546e94"]);
+    if (!mountainNear) mountainNear = makeMountainTexture(246813, ["#7d8aa0", "#5d6d84", "#3f5a4c"]);
+  }
+
   function renderBackground() {
+    ensureTextures();
     const horizon = HEIGHT * 0.56;
     const sky = ctx.createLinearGradient(0, 0, 0, horizon);
     sky.addColorStop(0, "#2f7fe0");
@@ -1036,55 +1180,42 @@
       ctx.fill();
     }
 
-    // Far mountain range with hazy blue-grey shading.
-    const ridge = (base, amp, freq, offset, color) => {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(0, horizon + 4);
-      for (let x = 0; x <= WIDTH; x += 24) {
-        const y = base
-          - Math.abs(Math.sin((x + offset) * freq)) * amp
-          - Math.sin((x - offset * 0.5) * freq * 2.7) * amp * 0.28;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(WIDTH, horizon + 4);
-      ctx.closePath();
-      ctx.fill();
+    // Real-world style mountain ranges: two textured layers with parallax.
+    const drawRange = (img, heightFrac, offset, alpha) => {
+      const imgH = HEIGHT * heightFrac;
+      const imgW = imgH * (img.width / img.height);
+      const y = horizon - imgH + HEIGHT * 0.035;
+      let x = -((offset % imgW) + imgW) % imgW;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      for (; x < WIDTH; x += imgW) ctx.drawImage(img, x, y, imgW, imgH);
+      ctx.restore();
     };
-    ridge(horizon - HEIGHT * 0.05, HEIGHT * 0.17, 0.006, hillOffset * 0.35, "rgba(110,140,190,.75)");
-    ridge(horizon - HEIGHT * 0.02, HEIGHT * 0.12, 0.009, hillOffset * 0.7, "rgba(74,130,120,.9)");
+    drawRange(mountainFar, 0.46, hillOffset * 0.55, 0.82);
+    // Atmospheric haze between the ranges.
+    const haze = ctx.createLinearGradient(0, horizon - HEIGHT * 0.3, 0, horizon + HEIGHT * 0.04);
+    haze.addColorStop(0, "rgba(205,232,248,0)");
+    haze.addColorStop(1, "rgba(205,232,248,.5)");
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, horizon - HEIGHT * 0.3, WIDTH, HEIGHT * 0.34);
+    drawRange(mountainNear, 0.34, hillOffset * 1.15, 1);
 
-    // Rolling green hills in front.
-    const hills = ctx.createLinearGradient(0, horizon - HEIGHT * 0.16, 0, horizon + HEIGHT * 0.06);
-    hills.addColorStop(0, "#63c47c");
-    hills.addColorStop(1, "#3f9e57");
+    // Grassy foothills rolling into the track.
+    const hills = ctx.createLinearGradient(0, horizon - HEIGHT * 0.1, 0, horizon + HEIGHT * 0.06);
+    hills.addColorStop(0, "#69b95e");
+    hills.addColorStop(1, "#478f43");
     ctx.fillStyle = hills;
     ctx.beginPath();
     ctx.moveTo(0, horizon + HEIGHT * 0.05);
     for (let x = 0; x <= WIDTH; x += 28) {
-      const y = horizon - HEIGHT * 0.035
-        - Math.sin((x - hillOffset * 1.6) * 0.011) * HEIGHT * 0.045
-        - Math.sin((x + hillOffset) * 0.023) * HEIGHT * 0.018;
+      const y = horizon - HEIGHT * 0.012
+        - Math.sin((x - hillOffset * 1.9) * 0.011) * HEIGHT * 0.03
+        - Math.sin((x + hillOffset) * 0.023) * HEIGHT * 0.012;
       ctx.lineTo(x, y);
     }
     ctx.lineTo(WIDTH, horizon + HEIGHT * 0.05);
     ctx.closePath();
     ctx.fill();
-
-    // Distant tree line silhouettes.
-    ctx.fillStyle = "rgba(30,96,58,.8)";
-    for (let i = 0; i < 46; i++) {
-      const span = WIDTH + 80;
-      const x = ((i * 67 - hillOffset * 2.1) % span + span) % span - 40;
-      const y = horizon + HEIGHT * 0.018 + Math.sin(i * 2.3) * 3;
-      const s = HEIGHT * (0.02 + (i % 4) * 0.006);
-      ctx.beginPath();
-      ctx.moveTo(x - s * 0.55, y);
-      ctx.lineTo(x, y - s * 1.7);
-      ctx.lineTo(x + s * 0.55, y);
-      ctx.closePath();
-      ctx.fill();
-    }
   }
 
   function renderSegment(segment) {
@@ -1098,6 +1229,19 @@
 
     ctx.fillStyle = grass;
     ctx.fillRect(0, p2.y, WIDTH, p1.y - p2.y);
+    if (grassPattern && p1.y > HEIGHT * 0.52) {
+      ctx.save();
+      ctx.globalAlpha = clamp((p1.y / HEIGHT - 0.52) * 1.5, 0, 0.75);
+      const scale = clamp(p1.w / 620, 0.35, 2.6);
+      if (grassPattern.setTransform) {
+        grassPattern.setTransform(new DOMMatrix()
+          .translate(-playerX * p1.w * 0.6, segment.index * 13 % 256)
+          .scale(scale, scale * 0.62));
+      }
+      ctx.fillStyle = grassPattern;
+      ctx.fillRect(0, p2.y, WIDTH, p1.y - p2.y + 1);
+      ctx.restore();
+    }
     // Mown stripes sweeping with the road, plus a gravel shoulder.
     ctx.fillStyle = alt ? "rgba(255,255,255,.05)" : "rgba(0,60,20,.07)";
     polygon(0, p1.y, p1.x - p1.w * 1.16, p1.y, p2.x - p2.w * 1.16, p2.y, 0, p2.y, ctx.fillStyle);
@@ -2024,36 +2168,19 @@
     ctx.fillStyle = "#cbd5ff";
     ctx.fillText(`Best lap ${formatTime(bestLap)}`, WIDTH - 38, 84);
 
-    // Live ranks for every racer.
+    // Compact rank strip (full standings at the finish).
     const board = standings();
-    const rowH = 19;
-    const boardH = board.length * rowH + 34;
-    pill(WIDTH - 228, 112, 210, boardH);
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#ffd23f";
-    ctx.font = "900 14px system-ui";
-    ctx.fillText("🏁 RANKS", WIDTH - 210, 136);
-    board.forEach((entry, i) => {
-      const ry = 158 + i * rowH;
-      if (entry.me) {
-        ctx.fillStyle = "rgba(255,210,63,.22)";
-        roundedRect(WIDTH - 220, ry - 14, 194, rowH, 7);
-        ctx.fill();
-      }
-      ctx.fillStyle = entry.color;
-      ctx.beginPath();
-      ctx.arc(WIDTH - 202, ry - 4, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = i === 0 ? "#ffe9a8" : "#eef1ff";
-      ctx.font = entry.me ? "900 13.5px system-ui" : "700 13.5px system-ui";
-      ctx.fillText(`${i + 1}. ${entry.name}${i === 0 ? " 👑" : ""}`, WIDTH - 192, ry);
-      const gap = Math.max(0, Math.round((board[0].progress - entry.progress) / 55));
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#9fb0e8";
-      ctx.font = "700 11.5px system-ui";
-      ctx.fillText(i === 0 ? "LEADER" : `-${gap}m`, WIDTH - 32, ry);
-      ctx.textAlign = "left";
-    });
+    const myRank = board.findIndex((entry) => entry.me) + 1;
+    const leaderGap = Math.max(0, Math.round((board[0].progress - playerProgress()) / 55));
+    const stripText = myRank === 1
+      ? `👑 P1/${board.length} · You lead`
+      : `P${myRank}/${board.length} · ${board[0].name} leads by ${leaderGap}m`;
+    ctx.font = "800 14px system-ui";
+    const stripW = ctx.measureText(stripText).width + 34;
+    pill(WIDTH / 2 - stripW / 2, 70, stripW, 30);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe9a8";
+    ctx.fillText(stripText, WIDTH / 2, 90);
 
     // Speedometer
     const kmh = Math.round(speed / MAX_SPEED * 128 + (boostTimer > 0 ? 18 : 0));
@@ -2439,7 +2566,7 @@
       sessionStorage.setItem("kart-sw-reloaded", "1");
       location.reload();
     });
-    navigator.serviceWorker.register("sw.js?v=7")
+    navigator.serviceWorker.register("sw.js?v=8")
       .then((registration) => registration.update())
       .catch(() => {});
   }
