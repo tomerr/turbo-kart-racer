@@ -4,6 +4,12 @@ A fast, colorful kart-style racing game that runs entirely in the browser. Drift
 
 ![Turbo Kart Racer](https://img.shields.io/badge/play-in%20your%20browser-ffd23f)
 
+## Play online
+
+**<https://tomerr.github.io/turbo-kart-racer/>**
+
+Deployed automatically to GitHub Pages on every push to `main`.
+
 ## Play locally
 
 No build step or dependencies. Either open `index.html` directly, or serve the folder:
